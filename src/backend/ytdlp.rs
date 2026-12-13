@@ -250,7 +250,7 @@ fn download_args(format: Format, out_dir: &Path, ffmpeg: &Ffmpeg) -> Vec<OsStrin
     let mut args: Vec<OsString> = Vec::new();
     let mut push = |parts: &[&str]| args.extend(parts.iter().map(OsString::from));
     // `bestaudio[acodec=..]` keeps the original stream, so extraction is a
-    // lossless copy; the plain `bestaudio` fallback is transcoded.
+    // lossless copy; the plain fallbacks are transcoded.
     push(&[
         "--no-playlist",
         "--quiet",
@@ -261,10 +261,10 @@ fn download_args(format: Format, out_dir: &Path, ffmpeg: &Ffmpeg) -> Vec<OsStrin
     ]);
     push(&["-x", "--audio-format", format.extension()]);
     match format {
-        Format::Opus => push(&["-f", "bestaudio[acodec=opus]/bestaudio"]),
-        Format::M4a => push(&["-f", "bestaudio[acodec^=mp4a]/bestaudio"]),
-        Format::Mp3 => push(&["-f", "bestaudio", "--audio-quality", "0"]),
-        Format::Flac | Format::Wav => push(&["-f", "bestaudio"]),
+        Format::Opus => push(&["-f", "bestaudio[acodec=opus]/bestaudio/best"]),
+        Format::M4a => push(&["-f", "bestaudio[acodec^=mp4a]/bestaudio/best"]),
+        Format::Mp3 => push(&["-f", "bestaudio/best", "--audio-quality", "0"]),
+        Format::Flac | Format::Wav => push(&["-f", "bestaudio/best"]),
     }
     push(&["-o", "%(id)s.%(ext)s"]);
     args.extend(["-P".into(), out_dir.into()]);
@@ -382,7 +382,11 @@ mod tests {
     #[test]
     fn opus_keeps_the_original_stream() {
         let args = args_of(Format::Opus, &Ffmpeg::System);
-        assert!(has_pair(&args, "-f", "bestaudio[acodec=opus]/bestaudio"));
+        assert!(has_pair(
+            &args,
+            "-f",
+            "bestaudio[acodec=opus]/bestaudio/best"
+        ));
         assert!(has_pair(&args, "--audio-format", "opus"));
         assert!(has_pair(&args, "-P", "/music"));
         assert!(has_pair(&args, "-o", "%(id)s.%(ext)s"));
@@ -392,7 +396,11 @@ mod tests {
     #[test]
     fn format_specific_args() {
         let m4a = args_of(Format::M4a, &Ffmpeg::System);
-        assert!(has_pair(&m4a, "-f", "bestaudio[acodec^=mp4a]/bestaudio"));
+        assert!(has_pair(
+            &m4a,
+            "-f",
+            "bestaudio[acodec^=mp4a]/bestaudio/best"
+        ));
         assert!(has_pair(&m4a, "--audio-format", "m4a"));
         let mp3 = args_of(Format::Mp3, &Ffmpeg::System);
         assert!(has_pair(&mp3, "--audio-format", "mp3"));
