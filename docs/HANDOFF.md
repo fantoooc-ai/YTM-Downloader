@@ -7,6 +7,8 @@
 T1 done: Cargo project (iced 0.14.0, edition 2024), `src/backend/link.rs` (parser + 7 tests), `src/ui/{mod,strings}.rs` (input field + parse status; `Lang`/`Text`/`text()` for RU/EN), CI in `.github/workflows/ci.yml`. fmt/clippy/test pass on Rust 1.91.
 
 ## Open questions for the user
+- T2: where the app stores yt-dlp, ffmpeg and Deno (app data dir vs next to the exe).
+- T2: default output folder for downloads (Music, Downloads, ask each time).
 - Default UI language on first launch (ask at T5).
 
 ## Decisions
