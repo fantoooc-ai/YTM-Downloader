@@ -1,0 +1,528 @@
+use std::ffi::OsString;
+use std::io::{BufRead, BufReader, Read};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::thread;
+use std::time::Duration;
+
+use serde::Deserialize;
+
+use super::error::{Error, Result};
+use super::link::Kind;
+use super::tools::{Ffmpeg, Tools};
+
+const PROGRESS_PREFIX: &str = "YTMDL ";
+const PROGRESS_TEMPLATE: &str = "download:YTMDL %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Format {
+    Opus,
+    M4a,
+    Mp3,
+    Flac,
+    Wav,
+}
+
+impl Format {
+    pub fn extension(self) -> &'static str {
+        match self {
+            Format::Opus => "opus",
+            Format::M4a => "m4a",
+            Format::Mp3 => "mp3",
+            Format::Flac => "flac",
+            Format::Wav => "wav",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TrackInfo {
+    pub id: String,
+    pub url: String,
+    pub title: String,
+    pub artists: Vec<String>,
+    pub album: Option<String>,
+    pub year: Option<u32>,
+    pub track_number: Option<u32>,
+    pub genres: Vec<String>,
+    pub duration_secs: Option<f64>,
+    pub thumbnail: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Info {
+    Track(TrackInfo),
+    Playlist {
+        title: Option<String>,
+        tracks: Vec<TrackInfo>,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Progress {
+    pub downloaded: u64,
+    pub total: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UpdateResult {
+    UpToDate(String),
+    Updated { from: String, to: String },
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct CancelToken(Arc<AtomicBool>);
+
+impl CancelToken {
+    pub fn cancel(&self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+
+    fn is_cancelled(&self) -> bool {
+        self.0.load(Ordering::Relaxed)
+    }
+}
+
+#[derive(Deserialize)]
+struct RawInfo {
+    #[serde(default, rename = "_type")]
+    kind: Option<String>,
+    #[serde(default)]
+    entries: Vec<RawInfo>,
+    id: Option<String>,
+    title: Option<String>,
+    track: Option<String>,
+    url: Option<String>,
+    webpage_url: Option<String>,
+    artists: Option<Vec<String>>,
+    artist: Option<String>,
+    album: Option<String>,
+    release_year: Option<u32>,
+    track_number: Option<u32>,
+    genres: Option<Vec<String>>,
+    genre: Option<String>,
+    duration: Option<f64>,
+    thumbnail: Option<String>,
+}
+
+impl RawInfo {
+    fn into_track(self) -> Option<TrackInfo> {
+        let id = self.id?;
+        let url = self.webpage_url.or(self.url)?;
+        let artists = self.artists.unwrap_or_else(|| {
+            self.artist
+                .map(|artist| artist.split(", ").map(str::to_owned).collect())
+                .unwrap_or_default()
+        });
+        let genres = self.genres.unwrap_or_else(|| {
+            self.genre
+                .map(|genre| genre.split(", ").map(str::to_owned).collect())
+                .unwrap_or_default()
+        });
+        Some(TrackInfo {
+            title: self.track.or(self.title).unwrap_or_else(|| id.clone()),
+            id,
+            url,
+            artists,
+            album: self.album,
+            year: self.release_year,
+            track_number: self.track_number,
+            genres,
+            duration_secs: self.duration,
+            thumbnail: self.thumbnail,
+        })
+    }
+}
+
+fn parse_info(json: &str) -> Result<Info> {
+    let raw: RawInfo = serde_json::from_str(json)
+        .map_err(|e| Error::Tool(format!("unexpected yt-dlp output: {e}")))?;
+    let unexpected = || Error::Tool("yt-dlp output has no track id or url".to_owned());
+    if raw.kind.as_deref() == Some("playlist") {
+        let title = raw.title;
+        let tracks = raw
+            .entries
+            .into_iter()
+            .map(|entry| entry.into_track().ok_or_else(unexpected))
+            .collect::<Result<_>>()?;
+        Ok(Info::Playlist { title, tracks })
+    } else {
+        raw.into_track().map(Info::Track).ok_or_else(unexpected)
+    }
+}
+
+/// `kind` decides whether a `watch?v=..&list=..` link means one track or the list.
+pub fn fetch_info(tools: &Tools, url: &str, kind: Kind, cancel: &CancelToken) -> Result<Info> {
+    let mut cmd = command(tools);
+    cmd.args([
+        "-J",
+        if kind == Kind::Track {
+            "--no-playlist"
+        } else {
+            "--flat-playlist"
+        },
+    ]);
+    cmd.args(js_runtime_args(tools));
+    cmd.arg(url);
+    let mut json = String::new();
+    run(cmd, cancel, |line| json.push_str(line))?;
+    parse_info(&json)
+}
+
+/// Returns the path of the finished file: `<out_dir>/<id>.<ext>`. Needs ffmpeg
+/// and ffprobe (system or local) because audio is always extracted.
+pub fn download(
+    tools: &Tools,
+    track: &TrackInfo,
+    format: Format,
+    out_dir: &Path,
+    cancel: &CancelToken,
+    mut on_progress: impl FnMut(Progress),
+) -> Result<PathBuf> {
+    let ffmpeg = tools.ffmpeg();
+    if matches!(ffmpeg, Ffmpeg::Missing) {
+        return Err(Error::Tool("ffmpeg and ffprobe not found".to_owned()));
+    }
+    let mut cmd = command(tools);
+    cmd.args(download_args(format, out_dir, &ffmpeg));
+    cmd.args(js_runtime_args(tools));
+    cmd.arg(&track.url);
+    run(cmd, cancel, |line| {
+        if let Some(progress) = parse_progress(line) {
+            on_progress(progress);
+        }
+    })?;
+    let path = out_dir.join(format!("{}.{}", track.id, format.extension()));
+    if !path.is_file() {
+        return Err(Error::Tool(format!(
+            "yt-dlp did not create {}",
+            path.display()
+        )));
+    }
+    Ok(path)
+}
+
+pub fn version(tools: &Tools) -> Result<String> {
+    let mut cmd = Command::new(tools.yt_dlp());
+    cmd.arg("--version");
+    let mut out = String::new();
+    run(cmd, &CancelToken::default(), |line| out.push_str(line))?;
+    Ok(out.trim().to_owned())
+}
+
+/// yt-dlp replaces its own executable in place (`-U`).
+pub fn update(tools: &Tools) -> Result<UpdateResult> {
+    let from = version(tools)?;
+    let mut cmd = Command::new(tools.yt_dlp());
+    cmd.arg("-U");
+    run(cmd, &CancelToken::default(), |_| {})?;
+    let to = version(tools)?;
+    Ok(if from == to {
+        UpdateResult::UpToDate(to)
+    } else {
+        UpdateResult::Updated { from, to }
+    })
+}
+
+fn command(tools: &Tools) -> Command {
+    let mut cmd = Command::new(tools.yt_dlp());
+    // Piped output must be UTF-8 on Windows too, not the console code page.
+    cmd.env("PYTHONUTF8", "1").env("PYTHONIOENCODING", "utf-8");
+    cmd.arg("--ignore-config");
+    cmd
+}
+
+fn js_runtime_args(tools: &Tools) -> Vec<OsString> {
+    match tools.deno() {
+        Some(path) => {
+            let mut arg = OsString::from("deno:");
+            arg.push(path);
+            vec!["--js-runtimes".into(), arg]
+        }
+        None => Vec::new(),
+    }
+}
+
+fn download_args(format: Format, out_dir: &Path, ffmpeg: &Ffmpeg) -> Vec<OsString> {
+    let mut args: Vec<OsString> = Vec::new();
+    let mut push = |parts: &[&str]| args.extend(parts.iter().map(OsString::from));
+    // `bestaudio[acodec=..]` keeps the original stream, so extraction is a
+    // lossless copy; the plain `bestaudio` fallback is transcoded.
+    push(&[
+        "--no-playlist",
+        "--quiet",
+        "--progress",
+        "--newline",
+        "--progress-template",
+        PROGRESS_TEMPLATE,
+    ]);
+    push(&["-x", "--audio-format", format.extension()]);
+    match format {
+        Format::Opus => push(&["-f", "bestaudio[acodec=opus]/bestaudio"]),
+        Format::M4a => push(&["-f", "bestaudio[acodec^=mp4a]/bestaudio"]),
+        Format::Mp3 => push(&["-f", "bestaudio", "--audio-quality", "0"]),
+        Format::Flac | Format::Wav => push(&["-f", "bestaudio"]),
+    }
+    push(&["-o", "%(id)s.%(ext)s"]);
+    args.extend(["-P".into(), out_dir.into()]);
+    if let Ffmpeg::Local(dir) = ffmpeg {
+        args.extend(["--ffmpeg-location".into(), dir.into()]);
+    }
+    args
+}
+
+fn parse_progress(line: &str) -> Option<Progress> {
+    let mut parts = line.strip_prefix(PROGRESS_PREFIX)?.split(' ');
+    let number = |part: Option<&str>| part?.parse::<f64>().ok().map(|n| n as u64);
+    let downloaded = number(parts.next())?;
+    let total = number(parts.next());
+    let estimate = number(parts.next());
+    Some(Progress {
+        downloaded,
+        total: total.or(estimate),
+    })
+}
+
+fn error_message(stderr: &str) -> String {
+    let errors: Vec<&str> = stderr
+        .lines()
+        .filter_map(|line| line.strip_prefix("ERROR: "))
+        .collect();
+    if errors.is_empty() {
+        match stderr.trim() {
+            "" => "yt-dlp failed".to_owned(),
+            other => other.to_owned(),
+        }
+    } else {
+        errors.join("\n")
+    }
+}
+
+fn run(mut cmd: Command, cancel: &CancelToken, mut on_line: impl FnMut(&str)) -> Result<()> {
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    hide_window(&mut cmd);
+    let mut child = cmd.spawn()?;
+    let stdout = child.stdout.take().ok_or_else(piped_missing)?;
+    let stderr = child.stderr.take().ok_or_else(piped_missing)?;
+
+    let (tx, rx) = mpsc::channel();
+    let stdout_thread = thread::spawn(move || {
+        let mut reader = BufReader::new(stdout);
+        let mut buf = Vec::new();
+        while matches!(reader.read_until(b'\n', &mut buf), Ok(n) if n > 0) {
+            let line = String::from_utf8_lossy(&buf).trim_end().to_owned();
+            buf.clear();
+            if tx.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    let stderr_thread = thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = BufReader::new(stderr).read_to_end(&mut bytes);
+        String::from_utf8_lossy(&bytes).into_owned()
+    });
+
+    loop {
+        if cancel.is_cancelled() {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(Error::Cancelled);
+        }
+        match rx.recv_timeout(Duration::from_millis(100)) {
+            Ok(line) => on_line(&line),
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => break,
+        }
+    }
+    let status = child.wait()?;
+    let _ = stdout_thread.join();
+    let stderr = stderr_thread.join().unwrap_or_default();
+    if status.success() {
+        Ok(())
+    } else {
+        Err(Error::Tool(error_message(&stderr)))
+    }
+}
+
+fn piped_missing() -> Error {
+    Error::Tool("child process has no piped output".to_owned())
+}
+
+#[cfg(windows)]
+fn hide_window(cmd: &mut Command) {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    cmd.creation_flags(CREATE_NO_WINDOW);
+}
+
+#[cfg(not(windows))]
+fn hide_window(_cmd: &mut Command) {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args_of(format: Format, ffmpeg: &Ffmpeg) -> Vec<String> {
+        download_args(format, Path::new("/music"), ffmpeg)
+            .iter()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect()
+    }
+
+    fn has_pair(args: &[String], key: &str, value: &str) -> bool {
+        args.windows(2).any(|w| w[0] == key && w[1] == value)
+    }
+
+    #[test]
+    fn opus_keeps_the_original_stream() {
+        let args = args_of(Format::Opus, &Ffmpeg::System);
+        assert!(has_pair(&args, "-f", "bestaudio[acodec=opus]/bestaudio"));
+        assert!(has_pair(&args, "--audio-format", "opus"));
+        assert!(has_pair(&args, "-P", "/music"));
+        assert!(has_pair(&args, "-o", "%(id)s.%(ext)s"));
+        assert!(!args.contains(&"--ffmpeg-location".to_owned()));
+    }
+
+    #[test]
+    fn format_specific_args() {
+        let m4a = args_of(Format::M4a, &Ffmpeg::System);
+        assert!(has_pair(&m4a, "-f", "bestaudio[acodec^=mp4a]/bestaudio"));
+        assert!(has_pair(&m4a, "--audio-format", "m4a"));
+        let mp3 = args_of(Format::Mp3, &Ffmpeg::System);
+        assert!(has_pair(&mp3, "--audio-format", "mp3"));
+        assert!(has_pair(&mp3, "--audio-quality", "0"));
+        let flac = args_of(Format::Flac, &Ffmpeg::System);
+        assert!(has_pair(&flac, "--audio-format", "flac"));
+        let wav = args_of(Format::Wav, &Ffmpeg::System);
+        assert!(has_pair(&wav, "--audio-format", "wav"));
+    }
+
+    #[test]
+    fn local_ffmpeg_is_passed_to_yt_dlp() {
+        let args = args_of(Format::Opus, &Ffmpeg::Local(PathBuf::from("/tools/ffmpeg")));
+        assert!(has_pair(&args, "--ffmpeg-location", "/tools/ffmpeg"));
+    }
+
+    #[test]
+    fn progress_lines() {
+        assert_eq!(
+            parse_progress("YTMDL 1024 4096 NA"),
+            Some(Progress {
+                downloaded: 1024,
+                total: Some(4096)
+            })
+        );
+        assert_eq!(
+            parse_progress("YTMDL 1024 NA 5000.5"),
+            Some(Progress {
+                downloaded: 1024,
+                total: Some(5000)
+            })
+        );
+        assert_eq!(
+            parse_progress("YTMDL 10 None None"),
+            Some(Progress {
+                downloaded: 10,
+                total: None
+            })
+        );
+        assert_eq!(parse_progress("YTMDL NA NA NA"), None);
+        assert_eq!(parse_progress("[download] 10%"), None);
+    }
+
+    #[test]
+    fn error_messages() {
+        assert_eq!(
+            error_message("WARNING: x\nERROR: [youtube] abc: Video unavailable\n"),
+            "[youtube] abc: Video unavailable"
+        );
+        assert_eq!(error_message("boom\n"), "boom");
+        assert_eq!(error_message(""), "yt-dlp failed");
+    }
+
+    // Made-up values, shaped like the fields documented in the yt-dlp README.
+    const TRACK_JSON: &str = r#"{"id":"abcdefghijk","title":"Video title","track":"Song","artists":["A","B"],"album":"Album","release_year":2020,"track_number":3,"genres":["Pop"],"duration":201.0,"thumbnail":"https://example.com/t.jpg","webpage_url":"https://music.youtube.com/watch?v=abcdefghijk"}"#;
+    const PLAYLIST_JSON: &str = r#"{"_type":"playlist","title":"List","entries":[{"_type":"url","id":"abcdefghijk","title":"One","url":"https://www.youtube.com/watch?v=abcdefghijk","duration":10},{"_type":"url","id":"lmnopqrstuv","title":"Two","url":"https://www.youtube.com/watch?v=lmnopqrstuv"}]}"#;
+
+    #[test]
+    fn parses_a_track() {
+        let Info::Track(track) = parse_info(TRACK_JSON).unwrap() else {
+            panic!("expected a track");
+        };
+        assert_eq!(track.id, "abcdefghijk");
+        assert_eq!(track.title, "Song");
+        assert_eq!(track.artists, ["A", "B"]);
+        assert_eq!(track.album.as_deref(), Some("Album"));
+        assert_eq!(track.year, Some(2020));
+        assert_eq!(track.track_number, Some(3));
+        assert_eq!(track.genres, ["Pop"]);
+        assert_eq!(track.duration_secs, Some(201.0));
+        assert_eq!(track.url, "https://music.youtube.com/watch?v=abcdefghijk");
+    }
+
+    #[test]
+    fn splits_comma_separated_artist_and_falls_back_to_title() {
+        let json = r#"{"id":"abcdefghijk","title":"Plain","artist":"A, B","genre":"Rock, Pop","webpage_url":"https://www.youtube.com/watch?v=abcdefghijk"}"#;
+        let Info::Track(track) = parse_info(json).unwrap() else {
+            panic!("expected a track");
+        };
+        assert_eq!(track.title, "Plain");
+        assert_eq!(track.artists, ["A", "B"]);
+        assert_eq!(track.genres, ["Rock", "Pop"]);
+        assert_eq!(track.album, None);
+    }
+
+    #[test]
+    fn parses_a_flat_playlist() {
+        let Info::Playlist { title, tracks } = parse_info(PLAYLIST_JSON).unwrap() else {
+            panic!("expected a playlist");
+        };
+        assert_eq!(title.as_deref(), Some("List"));
+        assert_eq!(tracks.len(), 2);
+        assert_eq!(tracks[1].id, "lmnopqrstuv");
+        assert_eq!(tracks[1].url, "https://www.youtube.com/watch?v=lmnopqrstuv");
+        assert!(tracks[1].artists.is_empty());
+    }
+
+    #[test]
+    fn rejects_bad_output() {
+        assert!(matches!(parse_info("not json"), Err(Error::Tool(_))));
+        assert!(matches!(
+            parse_info(r#"{"title":"no id"}"#),
+            Err(Error::Tool(_))
+        ));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn run_streams_lines_and_reports_failure() {
+        let mut lines = Vec::new();
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", "printf 'one\\ntwo\\n'; echo 'ERROR: bad' >&2; exit 3"]);
+        let err = run(cmd, &CancelToken::default(), |l| lines.push(l.to_owned())).unwrap_err();
+        assert_eq!(lines, ["one", "two"]);
+        assert!(matches!(err, Error::Tool(ref m) if m == "bad"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn run_can_be_cancelled() {
+        let cancel = CancelToken::default();
+        let trigger = cancel.clone();
+        thread::spawn(move || {
+            thread::sleep(Duration::from_millis(200));
+            trigger.cancel();
+        });
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", "sleep 30"]);
+        let started = std::time::Instant::now();
+        assert!(matches!(run(cmd, &cancel, |_| {}), Err(Error::Cancelled)));
+        assert!(started.elapsed() < Duration::from_secs(5));
+    }
+}

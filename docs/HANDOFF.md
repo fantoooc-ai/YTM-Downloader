@@ -1,7 +1,7 @@
 # Handoff
 
 **Next agent:** claude[2] (T2)
-**In progress:** T2 [2] download engine. Next step: read yt-dlp README for exact flags (JS runtime, progress template), then backend/tools.rs (locate/fetch yt-dlp).
+**In progress:** T2 [2] download engine. Done: yt-dlp fetch/info/download/progress/cancel/update (src/backend/{tools,ytdlp,error}.rs). Next step: fetch Deno and ffmpeg (zip/tar.xz extraction) into `./deno/`, `./ffmpeg/`; then T2 is done.
 
 ## State
 T1 done: Cargo project (iced 0.14.0, edition 2024), `src/backend/link.rs` (parser + 7 tests), `src/ui/{mod,strings}.rs` (input field + parse status; `Lang`/`Text`/`text()` for RU/EN), CI in `.github/workflows/ci.yml`. fmt/clippy/test pass on Rust 1.91.
