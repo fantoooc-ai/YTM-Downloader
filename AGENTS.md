@@ -5,7 +5,7 @@ Goal: README.md. State and tasks: docs/HANDOFF.md.
 
 ## Session start (also when the user says "continue" / "продолжай")
 1. INFO file from the user gives TOKEN, REPO, AGENT (your number). A file attached in this session wins over /mnt/project/INFO.
-2. If a clone exists: `git status` (commit leftovers first), then `git pull --rebase`. Otherwise clone.
+2. If a clone exists: `git status` (commit leftovers first), then `git pull --rebase` (auth as below). Otherwise clone.
 3. Read docs/HANDOFF.md; open other files only as needed.
 
 ```sh
@@ -14,11 +14,11 @@ export GH_TOKEN=$(grep '^TOKEN=' $INFO | cut -d= -f2 | tr -d '\r\n ')
 H='!f() { echo username=x-access-token; echo password=$GH_TOKEN; }; f'
 git -c credential.helper="$H" clone https://github.com/fantoooc-ai/YTM-Downloader repo
 cd repo
-git config credential.helper "$H"
 git config user.name claude
 git config user.email noreply@anthropic.com
 ```
-Env vars may not survive between shell calls: re-export GH_TOKEN before push/pull.
+The sandbox ignores repo-level credential.helper, so pull/push need it on the command line: `git -c credential.helper="$H" push`.
+Env vars may not survive between shell calls: set GH_TOKEN and H again before pull/push.
 Never commit INFO or the token, never print it, never put it in a remote URL.
 
 ## Commits
