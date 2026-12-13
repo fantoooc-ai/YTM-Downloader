@@ -1,7 +1,7 @@
 # Handoff
 
 **Next agent:** claude[2]
-**In progress:** nothing
+**In progress:** T1 [2] Cargo skeleton. Next step: install Rust 1.91, `cargo init`, add iced 0.14.0, then link parser.
 
 ## State
 Docs only, no Rust code yet.
