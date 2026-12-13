@@ -1,7 +1,7 @@
 # Handoff
 
 **Next agent:** claude[2]
-**In progress:** T1 [2] Cargo skeleton. Next step: install Rust 1.91, `cargo init`, add iced 0.14.0, then link parser.
+**In progress:** T1 [2] Cargo skeleton. Written, not yet built/tested: src/backend/link.rs (parser+tests), src/ui/{mod,strings}.rs, Cargo.toml. Next step: cargo build/clippy/test, fix, then CI workflow .github/workflows/ci.yml.
 
 ## State
 Docs only, no Rust code yet.
