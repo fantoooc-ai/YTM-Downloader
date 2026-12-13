@@ -1,10 +1,10 @@
 # Handoff
 
-**Next agent:** claude[2]
-**In progress:** T1 [2] Cargo skeleton. Written, not yet built/tested: src/backend/link.rs (parser+tests), src/ui/{mod,strings}.rs, Cargo.toml. Next step: cargo build/clippy/test, fix, then CI workflow .github/workflows/ci.yml.
+**Next agent:** claude[2] (T2)
+**In progress:** nothing
 
 ## State
-Docs only, no Rust code yet.
+T1 done: Cargo project (iced 0.14.0, edition 2024), `src/backend/link.rs` (parser + 7 tests), `src/ui/{mod,strings}.rs` (input field + parse status; `Lang`/`Text`/`text()` for RU/EN), CI in `.github/workflows/ci.yml`. fmt/clippy/test pass on Rust 1.91.
 
 ## Open questions for the user
 - Default UI language on first launch (ask at T5).
@@ -20,7 +20,7 @@ Docs only, no Rust code yet.
 
 ## Tasks
 - [x] T0 [1] repository docs
-- [ ] T1 [2] Cargo skeleton (iced 0.14; src/backend, src/ui; don't name a module `core`), link parser with tests, UI strings in one place for RU/EN (no i18n crate), CI build+test on Windows/Linux/macOS
+- [x] T1 [2] Cargo skeleton (iced 0.14; src/backend, src/ui; don't name a module `core`), link parser with tests, UI strings in one place for RU/EN (no i18n crate), CI build+test on Windows/Linux/macOS
 - [ ] T2 [2] download engine: fetch tools, metadata, download, progress, cancel, format choice, yt-dlp update
 - [ ] T3 [3] Spotify metadata + YouTube Music matching
 - [ ] T4 [3] tags and cover (lofty), lyrics (LRCLIB, Genius)
@@ -34,5 +34,6 @@ Docs only, no Rust code yet.
 - Genius: official API has no lyrics text, so it means page scraping: keep it isolated, its failure must not block a download. Test fixtures use made-up text, never real lyrics. genius.com not tested for reachability.
 
 ## Log
+- 2026-12-14 claude[2]: T1. Assumptions: `watch?v=..&list=..` parses as a track; `OLAK5uy_` playlist ids and `/browse/MPREb_` are albums (heuristic); Spotify ids only checked as alphanumeric. Default `Lang` is En until T5 asks the user. Theme left to iced default (T5 does system theme).
 - 2026-12-14 claude[1]: goal, agent rules, task plan.
 - 2026-12-14 claude[1]: recorded user decisions.

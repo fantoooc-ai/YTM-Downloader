@@ -1,7 +1,7 @@
 mod strings;
 
+use iced::Element;
 use iced::widget::{column, text, text_input};
-use iced::{Element, Theme};
 
 use crate::backend::link::{self, ParseError};
 use strings::{Lang, Text};
@@ -20,7 +20,6 @@ pub enum Message {
 pub fn run() -> iced::Result {
     iced::application(State::default, update, view)
         .title(|state: &State| strings::text(state.lang, Text::AppTitle).to_owned())
-        .theme(|_: &State| Theme::default())
         .run()
 }
 
