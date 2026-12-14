@@ -1,6 +1,3 @@
-// The engine is wired into the UI in T5.
-#![allow(dead_code)]
-
 pub mod cover;
 pub mod error;
 pub mod genius;

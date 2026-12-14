@@ -6,7 +6,6 @@ use serde_json::Value;
 
 use super::error::{Error, Result};
 use super::link::Kind;
-use super::ytdlp::TrackInfo;
 
 const TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -23,20 +22,6 @@ pub struct SpotifyTrack {
     pub duration_secs: Option<f64>,
     /// Missing in album rows.
     pub cover: Option<String>,
-}
-
-impl SpotifyTrack {
-    /// Spotify's tags replace the YouTube ones; fields Spotify lacks stay.
-    pub fn apply_to(&self, track: &mut TrackInfo) {
-        track.title.clone_from(&self.title);
-        track.artists.clone_from(&self.artists);
-        if self.year.is_some() {
-            track.year = self.year;
-        }
-        if self.cover.is_some() {
-            track.thumbnail.clone_from(&self.cover);
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -239,31 +224,6 @@ mod tests {
         assert!(parse_embed(broken).is_err());
         let no_entity = r#"<script id="__NEXT_DATA__" type="application/json">{}</script>"#;
         assert!(parse_embed(no_entity).is_err());
-    }
-
-    #[test]
-    fn apply_keeps_fields_spotify_lacks() {
-        let Embed::Collection(album) = parse_embed(ALBUM).unwrap() else {
-            panic!("expected a collection");
-        };
-        let mut track = TrackInfo {
-            id: "yt".to_owned(),
-            url: "https://music.youtube.com/watch?v=yt".to_owned(),
-            title: "Old".to_owned(),
-            artists: vec!["Old Artist".to_owned()],
-            album: Some("Old Album".to_owned()),
-            year: Some(1999),
-            track_number: Some(3),
-            genres: Vec::new(),
-            duration_secs: Some(150.0),
-            thumbnail: Some("https://yt.example/thumb".to_owned()),
-        };
-        album.tracks[1].apply_to(&mut track);
-        assert_eq!(track.title, "Second Song");
-        assert_eq!(track.artists, ["Test Artist", "Guest Artist"]);
-        assert_eq!(track.year, Some(1999));
-        assert_eq!(track.thumbnail.as_deref(), Some("https://yt.example/thumb"));
-        assert_eq!(track.album.as_deref(), Some("Old Album"));
     }
 
     #[test]

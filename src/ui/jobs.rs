@@ -1,0 +1,410 @@
+//! The engine is blocking: it runs on plain threads and reports with messages.
+
+use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread;
+
+use iced::Task;
+use iced::futures::channel::mpsc::{self, UnboundedSender};
+use iced::widget::image::Handle;
+use image::DynamicImage;
+
+use crate::backend::error::{Error, Result};
+use crate::backend::link::{Kind, Link, Source};
+use crate::backend::lyrics::Lyrics;
+use crate::backend::spotify::{self, Embed, SpotifyTrack};
+use crate::backend::tools::Tools;
+use crate::backend::ytdlp::{self, CancelToken, Format, Info, TrackInfo, UpdateResult};
+use crate::backend::{cover, genius, lyrics, matching, tags};
+use crate::settings;
+
+use super::Message;
+
+const PREVIEW_SIZE: u32 = 480;
+/// Tracks of a collection looked up at the same time.
+const LOADERS: usize = 3;
+/// Tool downloads write the same files, so only one job does that at a time.
+static TOOLS: Mutex<()> = Mutex::new(());
+
+#[derive(Debug, Clone)]
+pub struct CoverData {
+    /// The original image, embedded on download.
+    pub bytes: Arc<Vec<u8>>,
+    pub full: Handle,
+    pub square: Handle,
+}
+
+/// One track of a link, before its details are loaded.
+#[derive(Debug, Clone)]
+pub struct Entry {
+    pub track: TrackInfo,
+    pub spotify: Option<SpotifyTrack>,
+    /// From the collection, for tracks that do not name them.
+    pub album: Option<String>,
+    pub number: Option<u32>,
+    /// The list it came from has no artists and cover.
+    pub partial: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct Loaded {
+    pub track: TrackInfo,
+    pub spotify: Option<SpotifyTrack>,
+    pub cover: Option<CoverData>,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Provider {
+    Lrclib,
+    Genius,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stage {
+    Searching,
+    Downloading(Option<u8>),
+    Tagging,
+}
+
+pub struct Download {
+    pub item: u64,
+    pub track: TrackInfo,
+    /// Set when the track still has to be found on YouTube Music.
+    pub unmatched: Option<SpotifyTrack>,
+    pub cover: Option<Arc<Vec<u8>>>,
+    pub square: bool,
+    pub lyrics: String,
+}
+
+type Sender = UnboundedSender<Message>;
+
+fn send(sender: &Sender, message: Message) {
+    // Fails only when the window is already closed.
+    let _ = sender.unbounded_send(message);
+}
+
+fn spawn(job: impl FnOnce(Sender) + Send + 'static) -> Task<Message> {
+    let (sender, receiver) = mpsc::unbounded();
+    thread::spawn(move || job(sender));
+    Task::run(receiver, |message| message)
+}
+
+fn percent(done: u64, total: Option<u64>) -> Option<u8> {
+    let total = total.filter(|&total| total > 0)?;
+    Some((done.saturating_mul(100) / total).min(100) as u8)
+}
+
+fn tool_progress<'a>(name: &'static str, sender: &'a Sender) -> impl FnMut(u64, Option<u64>) + 'a {
+    let mut last = None;
+    move |done, total| {
+        let now = percent(done, total);
+        if last != Some(now) {
+            last = Some(now);
+            send(sender, Message::ToolProgress(Some((name, now))));
+        }
+    }
+}
+
+/// Downloads whichever tools are missing.
+fn ensure_tools(tools: &Tools, ffmpeg: bool, sender: &Sender) -> Result<()> {
+    let _guard = TOOLS.lock().unwrap_or_else(PoisonError::into_inner);
+    let result = tools
+        .ensure_yt_dlp(tool_progress("yt-dlp", sender))
+        .and_then(|()| tools.ensure_deno(tool_progress("Deno", sender)))
+        .and_then(|()| {
+            if ffmpeg {
+                tools.ensure_ffmpeg(tool_progress("ffmpeg", sender))
+            } else {
+                Ok(())
+            }
+        });
+    send(sender, Message::ToolProgress(None));
+    result
+}
+
+fn spotify_info(track: &SpotifyTrack) -> TrackInfo {
+    TrackInfo {
+        id: track.id.clone(),
+        // Known once it is found on YouTube Music.
+        url: String::new(),
+        title: track.title.clone(),
+        artists: track.artists.clone(),
+        album: None,
+        year: track.year,
+        track_number: None,
+        genres: Vec::new(),
+        duration_secs: track.duration_secs,
+        thumbnail: track.cover.clone(),
+    }
+}
+
+fn entries(tools: &Tools, link: &Link, sender: &Sender) -> Result<Vec<Entry>> {
+    let album = link.kind == Kind::Album;
+    let entry = |track, spotify, title: &Option<String>, number: u32, partial| Entry {
+        track,
+        spotify,
+        album: title.clone().filter(|_| album),
+        number: Some(number).filter(|_| album),
+        partial,
+    };
+
+    if link.source == Source::Spotify {
+        let (title, tracks, partial) = match spotify::fetch(link.kind, &link.id)? {
+            Embed::Track(track) => (None, vec![track], false),
+            Embed::Collection(list) => (Some(list.title), list.tracks, true),
+        };
+        return Ok(tracks
+            .into_iter()
+            .zip(1..)
+            .map(|(track, number)| {
+                entry(spotify_info(&track), Some(track), &title, number, partial)
+            })
+            .collect());
+    }
+
+    ensure_tools(tools, false, sender)?;
+    let cancel = CancelToken::default();
+    Ok(
+        match ytdlp::fetch_info(tools, &link.url(), link.kind, &cancel)? {
+            Info::Track(track) => vec![entry(track, None, &None, 1, false)],
+            Info::Playlist { title, tracks } => {
+                // YouTube Music names album playlists "Album - <title>".
+                let title =
+                    title.map(|t| t.strip_prefix("Album - ").map(str::to_owned).unwrap_or(t));
+                tracks
+                    .into_iter()
+                    .zip(1..)
+                    .map(|(track, number)| entry(track, None, &title, number, true))
+                    .collect()
+            }
+        },
+    )
+}
+
+pub fn resolve(base: PathBuf, link: Link) -> Task<Message> {
+    spawn(move |sender| {
+        let result = entries(&Tools::new(base), &link, &sender);
+        send(
+            &sender,
+            Message::Resolved(result.map_err(|e| e.to_string())),
+        );
+    })
+}
+
+/// Fetches an image from a URL or a file and makes its previews.
+fn load_cover(source: &str) -> Result<CoverData> {
+    let bytes = if source.starts_with("https://") || source.starts_with("http://") {
+        cover::fetch(source)?
+    } else {
+        std::fs::read(settings::expand(source))?
+    };
+    let image = image::load_from_memory(&bytes)
+        .map_err(|e| Error::Tool(format!("cannot use the cover image: {e}")))?
+        .thumbnail(PREVIEW_SIZE, PREVIEW_SIZE);
+    let side = image.width().min(image.height());
+    let square = image.crop_imm(
+        (image.width() - side) / 2,
+        (image.height() - side) / 2,
+        side,
+        side,
+    );
+    let handle = |image: DynamicImage| {
+        let image = image.into_rgba8();
+        Handle::from_rgba(image.width(), image.height(), image.into_raw())
+    };
+    Ok(CoverData {
+        bytes: Arc::new(bytes),
+        square: handle(square),
+        full: handle(image),
+    })
+}
+
+fn details(tools: &Tools, entry: Entry) -> Loaded {
+    let Entry {
+        mut track,
+        mut spotify,
+        partial,
+        ..
+    } = entry;
+    let mut error = None;
+    if partial {
+        let result = match &mut spotify {
+            Some(source) => spotify::fetch_track(&source.id).map(|full| {
+                track = spotify_info(&full);
+                *source = full;
+            }),
+            None => ytdlp::fetch_info(tools, &track.url, Kind::Track, &CancelToken::default()).map(
+                |info| {
+                    if let Info::Track(full) = info {
+                        track = full;
+                    }
+                },
+            ),
+        };
+        error = result.err().map(|e| e.to_string());
+    }
+    // A missing cover only leaves the preview empty.
+    let cover = track
+        .thumbnail
+        .as_deref()
+        .and_then(|url| load_cover(url).ok());
+    Loaded {
+        track,
+        spotify,
+        cover,
+        error,
+    }
+}
+
+/// Loads what the UI shows about each track, a few at a time.
+pub fn load(base: PathBuf, entries: Vec<(u64, Entry)>) -> Task<Message> {
+    spawn(move |sender| {
+        let tools = Tools::new(base);
+        let queue = Mutex::new(VecDeque::from(entries));
+        thread::scope(|scope| {
+            for _ in 0..LOADERS {
+                scope.spawn(|| {
+                    loop {
+                        let next = queue
+                            .lock()
+                            .unwrap_or_else(PoisonError::into_inner)
+                            .pop_front();
+                        let Some((item, entry)) = next else {
+                            break;
+                        };
+                        let loaded = details(&tools, entry);
+                        send(&sender, Message::Loaded(item, Box::new(loaded)));
+                    }
+                });
+            }
+        });
+    })
+}
+
+pub fn find(base: PathBuf, item: u64, source: SpotifyTrack) -> Task<Message> {
+    spawn(move |sender| {
+        let tools = Tools::new(base);
+        let result = ensure_tools(&tools, false, &sender)
+            .and_then(|()| matching::find(&tools, &source, &CancelToken::default()));
+        send(
+            &sender,
+            Message::Matched(item, result.map_err(|e| e.to_string())),
+        );
+    })
+}
+
+pub fn cover(item: u64, source: String) -> Task<Message> {
+    spawn(move |sender| {
+        let result = load_cover(&source).map_err(|e| e.to_string());
+        send(&sender, Message::CoverLoaded(item, result));
+    })
+}
+
+pub fn lyrics(item: u64, provider: Provider, track: TrackInfo) -> Task<Message> {
+    spawn(move |sender| {
+        let result: Result<Option<Lyrics>> = match provider {
+            Provider::Lrclib => lyrics::fetch(&track),
+            Provider::Genius => genius::fetch(&track),
+        };
+        send(
+            &sender,
+            Message::LyricsFetched(item, result.map_err(|e| e.to_string())),
+        );
+    })
+}
+
+/// Takes from the YouTube Music hit what Spotify does not give.
+fn merge(track: &mut TrackInfo, found: &TrackInfo) {
+    track.id.clone_from(&found.id);
+    track.url.clone_from(&found.url);
+    track.album = track.album.take().or_else(|| found.album.clone());
+    track.year = track.year.or(found.year);
+    track.track_number = track.track_number.or(found.track_number);
+    if track.genres.is_empty() {
+        track.genres.clone_from(&found.genres);
+    }
+    track.thumbnail = track.thumbnail.take().or_else(|| found.thumbnail.clone());
+}
+
+fn download_one(
+    tools: &Tools,
+    mut request: Download,
+    format: Format,
+    out_dir: &Path,
+    cancel: &CancelToken,
+    sender: &Sender,
+) -> Result<PathBuf> {
+    let item = request.item;
+    let report = |stage| send(sender, Message::Stage(item, stage));
+    if let Some(source) = &request.unmatched {
+        report(Stage::Searching);
+        let candidates = matching::find(tools, source, cancel)?;
+        let best = candidates
+            .first()
+            .ok_or_else(|| Error::Tool("not found on YouTube Music".to_owned()))?;
+        merge(&mut request.track, &best.track);
+        send(sender, Message::Matched(item, Ok(candidates)));
+    }
+
+    let mut last = None;
+    report(Stage::Downloading(None));
+    let path = ytdlp::download(tools, &request.track, format, out_dir, cancel, |progress| {
+        let now = percent(progress.downloaded, progress.total);
+        if last != now {
+            last = now;
+            report(Stage::Downloading(now));
+        }
+    })?;
+
+    report(Stage::Tagging);
+    // The track is worth keeping even if its cover cannot be had.
+    let bytes = request.cover.or_else(|| {
+        let url = request.track.thumbnail.as_deref()?;
+        cover::fetch(url).ok().map(Arc::new)
+    });
+    let cover = bytes.and_then(|bytes| cover::prepare(&bytes, request.square).ok());
+    tags::write(&path, &request.track, cover.as_ref(), Some(&request.lyrics))?;
+    tags::rename(&path, &request.track)
+}
+
+/// Downloads one track after another until done or cancelled.
+pub fn download(
+    base: PathBuf,
+    queue: Vec<Download>,
+    format: Format,
+    out_dir: PathBuf,
+    cancel: CancelToken,
+) -> Task<Message> {
+    spawn(move |sender| {
+        let tools = Tools::new(base);
+        let setup = ensure_tools(&tools, true, &sender).map_err(|e| e.to_string());
+        for request in queue {
+            if cancel.is_cancelled() {
+                break;
+            }
+            let item = request.item;
+            let result = setup.clone().and_then(|()| {
+                match download_one(&tools, request, format, &out_dir, &cancel, &sender) {
+                    Ok(path) => Ok(Some(path)),
+                    Err(Error::Cancelled) => Ok(None),
+                    Err(e) => Err(e.to_string()),
+                }
+            });
+            send(&sender, Message::Finished(item, result));
+        }
+        send(&sender, Message::QueueDone);
+    })
+}
+
+pub fn update(base: PathBuf) -> Task<Message> {
+    spawn(move |sender| {
+        let tools = Tools::new(base);
+        let result: Result<UpdateResult> = ensure_tools(&tools, false, &sender).and_then(|()| {
+            let _guard = TOOLS.lock().unwrap_or_else(PoisonError::into_inner);
+            ytdlp::update(&tools)
+        });
+        send(&sender, Message::Updated(result.map_err(|e| e.to_string())));
+    })
+}
