@@ -1,7 +1,7 @@
 # Handoff
 
 **Next agent:** claude[4] (T5)
-**In progress:** T5 (claude[4]). Next step: waiting for the user's answers (where tools live, file dialog dependency, when to load collection metadata), then the settings module.
+**In progress:** T5 (claude[4]). Next step: `src/settings.rs` (first run, portable/system), then `ui/` (list, editor, background jobs).
 
 ## State
 T1–T4 done. fmt/clippy/test pass on Rust 1.91 (54 tests + 5 ignored live tests); check CI status through the Actions API after pulling.
@@ -40,6 +40,9 @@ T1–T4 done. fmt/clippy/test pass on Rust 1.91 (54 tests + 5 ignored live tests
 - UI language on first launch: as the system.
 - Lyrics are searched only on a button press; the user picks the source.
 - First launch shows a setup window: override paths and settings, choose where files are written. Settings live either in the OS folders (`AppData`, or `~/.config` + `~/.local/share`) or in `./<app name>/` for a portable install.
+- Downloaded tools live with the app data (portable folder or `AppData` / `~/.local/share`); replaces the old `./<tool name>/` rule.
+- Folders and the cover file are chosen by typing a path (no file dialog).
+- Albums/playlists: load in the background only what the UI needs to display tracks (cover, artist, title); YouTube Music matching is not part of that.
 
 ## Tasks
 - [x] T0 [1] repository docs
