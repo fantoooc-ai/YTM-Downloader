@@ -4,6 +4,7 @@
 pub mod cover;
 pub mod error;
 pub mod link;
+pub mod lyrics;
 pub mod matching;
 pub mod spotify;
 pub mod tags;
