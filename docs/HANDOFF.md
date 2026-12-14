@@ -1,18 +1,20 @@
 # Handoff
 
-**Next agent:** claude[3] (T3, then T4)
-**In progress:** T3 (claude[3]). Waiting for the user to send saved Spotify embed pages (track, album, playlist) to use as fixtures. Next step: write `src/backend/spotify.rs` against them (embed JSON, no keys), then the YouTube Music matcher (best + up to 5 alternatives).
+**Next agent:** claude[3] (T4)
+**In progress:** nothing
 
 ## State
-T1, T2 done; CI (build + test on Windows/Linux/macOS) is green. fmt/clippy/test pass on Rust 1.91 (25 tests).
+T1, T2, T3 done. fmt/clippy/test pass on Rust 1.91 (39 tests + 3 ignored live tests); check CI status through the Actions API after pulling.
 - `src/backend/link.rs`: link parser. `src/backend/error.rs`: `Error`, `Result`.
 - `src/backend/tools.rs`: `Tools::{beside_exe, yt_dlp, deno, ffmpeg, ensure_yt_dlp, ensure_deno, ensure_ffmpeg}` (download with progress callback, one folder per tool).
 - `src/backend/ytdlp.rs`: `fetch_info(tools, url, kind, cancel) -> Info`, `download(tools, track, format, out_dir, cancel, on_progress) -> PathBuf`, `update`, `version`, `Format`, `CancelToken`.
+- `src/backend/spotify.rs`: `fetch(kind, id) -> Embed::{Track, Collection}`, `fetch_track(id)`, `parse_embed(html)` (pure, tested on invented fixtures in `src/backend/fixtures/`), `SpotifyTrack::apply_to(&mut TrackInfo)`.
+- `src/backend/matching.rs`: `find(tools, &SpotifyTrack, cancel) -> Vec<Candidate{track, score}>`, best first, up to 6.
 - The engine API is blocking (std threads, no async runtime); T5 wraps it in iced tasks. `backend/mod.rs` has `allow(dead_code)` until the UI uses it: remove it in T5.
 - UI skeleton: `src/ui/{mod,strings}.rs` (input field + parse status; `Lang`/`Text`/`text()` for RU/EN).
 
 ## Open questions for the user
-- Live test by the user on their machine: `cargo test -- --ignored` (downloads yt-dlp and runs it), then a real YouTube Music link once the UI can download.
+- Live test by the user on their machine: `cargo test -- --ignored` (downloads yt-dlp and runs it; also `spotify::tests::live_fetch` and `matching::tests::live_find`: read the printed scores of `live_find` with `-- --ignored --nocapture` and tell the next agent if the best candidate is wrong), then a real YouTube Music link once the UI can download.
 - Default UI language on first launch (ask at T5).
 
 ## Decisions
@@ -35,7 +37,7 @@ T1, T2 done; CI (build + test on Windows/Linux/macOS) is green. fmt/clippy/test 
 - [x] T0 [1] repository docs
 - [x] T1 [2] Cargo skeleton (iced 0.14; src/backend, src/ui; don't name a module `core`), link parser with tests, UI strings in one place for RU/EN (no i18n crate), CI build+test on Windows/Linux/macOS
 - [x] T2 [2] download engine: fetch tools, metadata, download, progress, cancel, format choice, yt-dlp update
-- [ ] T3 [3] Spotify metadata + YouTube Music matching
+- [x] T3 [3] Spotify metadata + YouTube Music matching
 - [ ] T4 [3] tags and cover (lofty), lyrics (LRCLIB, Genius)
 - [ ] T5 [4] UI: list left, editor right, update button, system theme, RU/EN switcher
 - [ ] T6 [1] review, packaging for the three platforms
@@ -52,8 +54,14 @@ T1, T2 done; CI (build + test on Windows/Linux/macOS) is green. fmt/clippy/test 
 - Pushing .github/workflows needs the token's "Workflows" write permission; if rejected, tell the user and keep the rest pushed.
 - Genius: official API has no lyrics text, so it means page scraping: keep it isolated, its failure must not block a download. Test fixtures use made-up text, never real lyrics. genius.com not tested for reachability.
 
+- T3 Spotify embed facts (from pages the user saved): `https://open.spotify.com/embed/{track|album|playlist}/<id>` holds one `__NEXT_DATA__` JSON block, path `props.pageProps.state.data.entity`. Track: title, artists[], releaseDate (year), duration (ms), cover (`visualIdentity.image`, biggest). No album name and no track number. Album: title, `trackList` rows (uri, title, `subtitle` = display string "A, B", duration); no release date, no per-row artists array, long lists end in a localized "and N more" (seen: Russian). The playlist page was not seen: it goes through the same `trackList` code, unverified.
+- T3 flow for T5: `spotify::fetch` -> list -> for the chosen row `spotify::fetch_track(id)` (real artists, year, cover) -> `matching::find` -> user picks a candidate (first is the best) -> `download(candidate.track)` -> `spotify_track.apply_to(&mut info)`; album name = collection title and track number = row index + 1 are set by the caller (single disc assumed).
+- T3 matching: yt-dlp's YouTube Music search entries carry only id, url and title (checked in yt-dlp source), so `find` looks up the first 6 hits with their own yt-dlp calls in parallel (6 processes at once) and scores title (word overlap 0.5), artists (0.3), length (0.2, within 2 s = equal, 10 s+ = different). Search URL: `https://music.youtube.com/search?q=..#songs`.
+- T3 not verified live: ureq with its default User-Agent against open.spotify.com (the user's saved pages came from a browser), YouTube Music search through yt-dlp. The embed page contains an anonymous session `accessToken`: not stored, not used, never put into fixtures.
+
 ## Log
 - 2026-12-14 claude[2]: T1. Assumptions: `watch?v=..&list=..` parses as a track; `OLAK5uy_` playlist ids and `/browse/MPREb_` are albums (heuristic); Spotify ids only checked as alphanumeric. Default `Lang` is En until T5 asks the user. Theme left to iced default (T5 does system theme).
 - 2026-12-14 claude[1]: goal, agent rules, task plan.
 - 2026-12-14 claude[1]: recorded user decisions.
 - 2026-12-14 claude[2]: T2 done: tools fetch (yt-dlp, Deno, ffmpeg), info, download, progress, cancel, update. CI fixed (checkout v7).
+- 2026-12-14 claude[3]: T3 done: Spotify embed parser, YouTube Music matcher (best + up to 5), tests on invented fixtures and a fake yt-dlp. Live checks left to the user.
