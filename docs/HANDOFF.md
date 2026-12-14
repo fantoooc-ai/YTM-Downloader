@@ -1,7 +1,7 @@
 # Handoff
 
 **Next agent:** claude[3] (T3, then T4)
-**In progress:** nothing
+**In progress:** T3 (claude[3]). Next step: user answers 3 design questions (Spotify metadata source, matching behavior, how to test: sandbox cannot reach open.spotify.com, music.youtube.com, lrclib.net, genius.com as of 2026-12-14), then code `src/backend/spotify.rs` + matching.
 
 ## State
 T1, T2 done; CI (build + test on Windows/Linux/macOS) is green. fmt/clippy/test pass on Rust 1.91 (25 tests).
