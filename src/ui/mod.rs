@@ -1,47 +1,739 @@
-mod strings;
+mod jobs;
+pub mod strings;
+mod view;
 
-use iced::Element;
-use iced::widget::{column, text, text_input};
+use std::path::PathBuf;
+
+use iced::widget::text_editor;
+use iced::{Size, Task};
 
 use crate::backend::link::{self, ParseError};
+use crate::backend::lyrics::Lyrics;
+use crate::backend::matching::Candidate;
+use crate::backend::spotify::SpotifyTrack;
+use crate::backend::ytdlp::{CancelToken, Format, TrackInfo, UpdateResult};
+use crate::settings::{self, Settings, Storage};
+use jobs::{CoverData, Entry, Loaded, Provider, Stage};
 use strings::{Lang, Text};
 
-#[derive(Default)]
 pub struct State {
-    lang: Lang,
-    input: String,
+    settings: Settings,
+    storage: Storage,
+    system_lang: Lang,
+    /// `false` until the first-launch screen is saved.
+    configured: bool,
+    /// The settings screen is open while this is set.
+    draft: Option<(Storage, Settings)>,
+    link: String,
+    notice: Option<String>,
+    /// A tool being downloaded, with its percentage.
+    tool: Option<(&'static str, Option<u8>)>,
+    items: Vec<Item>,
+    selected: Option<u64>,
+    next_id: u64,
+    resolving: u32,
+    downloading: Option<CancelToken>,
+    updating: bool,
+}
+
+struct Item {
+    id: u64,
+    checked: bool,
+    loading: bool,
+    track: TrackInfo,
+    fields: Fields,
+    spotify: Option<Spotify>,
+    album: Option<String>,
+    number: Option<u32>,
+    cover: Option<CoverData>,
+    cover_input: String,
+    cover_error: Option<String>,
+    square: bool,
+    lyrics: text_editor::Content,
+    lyrics_status: LyricsStatus,
+    status: Status,
+}
+
+struct Spotify {
+    source: SpotifyTrack,
+    searching: bool,
+    candidates: Vec<Candidate>,
+    chosen: usize,
+    error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum LyricsStatus {
+    Idle,
+    Searching,
+    Found { synced: bool },
+    NotFound,
+    Failed(String),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum Status {
+    Idle,
+    Queued,
+    Working(Stage),
+    Done(PathBuf),
+    Failed(String),
+}
+
+/// The editable tags as typed; parsed only when they are used.
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Fields {
+    title: String,
+    artists: String,
+    album: String,
+    year: String,
+    number: String,
+    genres: String,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub enum Field {
+    Title,
+    Artists,
+    Album,
+    Year,
+    Number,
+    Genres,
 }
 
 #[derive(Debug, Clone)]
 pub enum Message {
-    InputChanged(String),
+    Storage(Storage),
+    DownloadDir(String),
+    Format(Format),
+    Language(Option<Lang>),
+    OpenSettings,
+    SaveSettings,
+    CloseSettings,
+    Link(String),
+    Add,
+    Resolved(Result<Vec<Entry>, String>),
+    Loaded(u64, Box<Loaded>),
+    Select(u64),
+    Check(u64, bool),
+    Remove(u64),
+    Edit(Field, String),
+    Square(bool),
+    CoverInput(String),
+    ApplyCover,
+    CoverLoaded(u64, Result<CoverData, String>),
+    LyricsAction(text_editor::Action),
+    FetchLyrics(Provider),
+    LyricsFetched(u64, Result<Option<Lyrics>, String>),
+    Search,
+    Matched(u64, Result<Vec<Candidate>, String>),
+    Choose(usize),
+    CopyLink(String),
+    Download,
+    Cancel,
+    Stage(u64, Stage),
+    Finished(u64, Result<Option<PathBuf>, String>),
+    QueueDone,
+    CheckUpdates,
+    Updated(Result<UpdateResult, String>),
+    ToolProgress(Option<(&'static str, Option<u8>)>),
 }
 
 pub fn run() -> iced::Result {
-    iced::application(State::default, update, view)
-        .title(|state: &State| strings::text(state.lang, Text::AppTitle).to_owned())
+    iced::application(State::new, update, view::view)
+        .title(|state: &State| strings::text(state.lang(), Text::AppTitle).to_owned())
+        .window_size(Size::new(1100.0, 740.0))
         .run()
 }
 
-fn update(state: &mut State, message: Message) {
-    match message {
-        Message::InputChanged(input) => state.input = input,
+fn split_list(text: &str) -> Vec<String> {
+    text.split(',')
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+impl Fields {
+    fn of(track: &TrackInfo) -> Self {
+        let number = |n: Option<u32>| n.map(|n| n.to_string()).unwrap_or_default();
+        Self {
+            title: track.title.clone(),
+            artists: track.artists.join(", "),
+            album: track.album.clone().unwrap_or_default(),
+            year: number(track.year),
+            number: number(track.track_number),
+            genres: track.genres.join(", "),
+        }
+    }
+
+    /// An empty title keeps the track's own one.
+    fn apply(&self, track: &mut TrackInfo) {
+        if !self.title.trim().is_empty() {
+            self.title.trim().clone_into(&mut track.title);
+        }
+        track.artists = split_list(&self.artists);
+        track.album = Some(self.album.trim().to_owned()).filter(|album| !album.is_empty());
+        track.year = self.year.parse().ok();
+        track.track_number = self.number.parse().ok();
+        track.genres = split_list(&self.genres);
+    }
+
+    fn get_mut(&mut self, field: Field) -> &mut String {
+        match field {
+            Field::Title => &mut self.title,
+            Field::Artists => &mut self.artists,
+            Field::Album => &mut self.album,
+            Field::Year => &mut self.year,
+            Field::Number => &mut self.number,
+            Field::Genres => &mut self.genres,
+        }
+    }
+
+    /// Switches the values that came from the `old` search hit to the `new`
+    /// one; anything else in the fields was typed or is Spotify's, and stays.
+    fn adopt(&mut self, old: Option<&TrackInfo>, new: &TrackInfo) {
+        let old = old.map(Fields::of).unwrap_or_default();
+        let new = Fields::of(new);
+        for field in [Field::Album, Field::Year, Field::Number, Field::Genres] {
+            let (mut old, mut new) = (old.clone(), new.clone());
+            let value = self.get_mut(field);
+            if *value == *old.get_mut(field) {
+                value.clone_from(new.get_mut(field));
+            }
+        }
     }
 }
 
-fn view(state: &State) -> Element<'_, Message> {
-    let lang = state.lang;
-    let status = match link::parse(&state.input) {
-        Ok(link) => format!("{:?} / {:?} / {}", link.source, link.kind, link.id),
-        Err(ParseError::Empty) => String::new(),
-        Err(ParseError::Unsupported) => strings::text(lang, Text::ErrorUnsupported).to_owned(),
-    };
-    column![
-        text_input(strings::text(lang, Text::LinkPlaceholder), &state.input)
-            .on_input(Message::InputChanged),
-        text(status),
-    ]
-    .spacing(10)
-    .padding(20)
-    .into()
+impl Item {
+    fn new(id: u64, entry: &Entry) -> Self {
+        let mut item = Self {
+            id,
+            checked: true,
+            loading: true,
+            track: entry.track.clone(),
+            fields: Fields::default(),
+            spotify: entry.spotify.clone().map(|source| Spotify {
+                source,
+                searching: false,
+                candidates: Vec::new(),
+                chosen: 0,
+                error: None,
+            }),
+            album: entry.album.clone(),
+            number: entry.number,
+            cover: None,
+            cover_input: String::new(),
+            cover_error: None,
+            square: true,
+            lyrics: text_editor::Content::new(),
+            lyrics_status: LyricsStatus::Idle,
+            status: Status::Idle,
+        };
+        item.fill_fields();
+        item
+    }
+
+    fn fill_fields(&mut self) {
+        self.track.album = self.track.album.take().or_else(|| self.album.clone());
+        self.track.track_number = self.track.track_number.or(self.number);
+        self.fields = Fields::of(&self.track);
+    }
+
+    /// Queued or being downloaded: the job has its own copy of the data.
+    fn busy(&self) -> bool {
+        matches!(self.status, Status::Queued | Status::Working(_))
+    }
+
+    fn searching(&self) -> bool {
+        self.spotify.as_ref().is_some_and(|s| s.searching)
+    }
+
+    fn edited(&self) -> TrackInfo {
+        let mut track = self.track.clone();
+        self.fields.apply(&mut track);
+        track
+    }
+
+    /// What to search YouTube Music for, with the user's corrections.
+    fn search_source(&self, spotify: &Spotify) -> SpotifyTrack {
+        let edited = self.edited();
+        SpotifyTrack {
+            title: edited.title,
+            artists: edited.artists,
+            ..spotify.source.clone()
+        }
+    }
+
+    /// Takes the search hit `index` as the audio to download.
+    fn choose(&mut self, index: usize, old: Option<TrackInfo>) {
+        let Some(spotify) = &mut self.spotify else {
+            return;
+        };
+        let Some(hit) = spotify.candidates.get(index) else {
+            return;
+        };
+        spotify.chosen = index;
+        self.track.id.clone_from(&hit.track.id);
+        self.track.url.clone_from(&hit.track.url);
+        self.fields.adopt(old.as_ref(), &hit.track);
+    }
+
+    fn chosen(&self) -> Option<TrackInfo> {
+        let spotify = self.spotify.as_ref()?;
+        Some(spotify.candidates.get(spotify.chosen)?.track.clone())
+    }
+
+    fn request(&self) -> jobs::Download {
+        jobs::Download {
+            item: self.id,
+            track: self.edited(),
+            unmatched: self
+                .spotify
+                .as_ref()
+                .filter(|s| s.candidates.is_empty())
+                .map(|s| self.search_source(s)),
+            cover: self.cover.as_ref().map(|c| c.bytes.clone()),
+            square: self.square,
+            lyrics: self.lyrics.text().trim_end().to_owned(),
+        }
+    }
+}
+
+impl State {
+    fn new() -> Self {
+        let loaded = settings::load();
+        let configured = loaded.is_some();
+        let (storage, settings) = loaded.unwrap_or((Storage::System, Settings::default()));
+        let draft = (!configured).then(|| (storage, settings.clone()));
+        Self {
+            settings,
+            storage,
+            system_lang: Lang::system(),
+            configured,
+            draft,
+            link: String::new(),
+            notice: None,
+            tool: None,
+            items: Vec::new(),
+            selected: None,
+            next_id: 0,
+            resolving: 0,
+            downloading: None,
+            updating: false,
+        }
+    }
+
+    fn lang(&self) -> Lang {
+        let settings = self.draft.as_ref().map_or(&self.settings, |(_, s)| s);
+        settings.language.unwrap_or(self.system_lang)
+    }
+
+    fn base(&self) -> PathBuf {
+        self.storage.data_dir().unwrap_or_default()
+    }
+
+    fn item(&mut self, id: u64) -> Option<&mut Item> {
+        self.items.iter_mut().find(|item| item.id == id)
+    }
+
+    fn selected(&self) -> Option<&Item> {
+        let id = self.selected?;
+        self.items.iter().find(|item| item.id == id)
+    }
+
+    fn selected_mut(&mut self) -> Option<&mut Item> {
+        let id = self.selected?;
+        self.item(id)
+    }
+
+    /// Something is running yt-dlp, so it cannot be replaced.
+    fn working(&self) -> bool {
+        self.downloading.is_some()
+            || self.resolving > 0
+            || self.items.iter().any(|i| i.loading || i.searching())
+    }
+
+    fn can_download(&self) -> bool {
+        self.downloading.is_none()
+            && !self.updating
+            && self.items.iter().any(|i| i.checked)
+            && !self
+                .items
+                .iter()
+                .any(|i| i.checked && (i.loading || i.searching()))
+    }
+
+    /// Starts the YouTube Music search for the selected Spotify track once.
+    fn search_selected(&mut self) -> Task<Message> {
+        let needed = self.selected().is_some_and(|item| {
+            !item.loading
+                && !item.busy()
+                && item
+                    .spotify
+                    .as_ref()
+                    .is_some_and(|s| !s.searching && s.candidates.is_empty() && s.error.is_none())
+        });
+        if needed && !self.updating {
+            self.search()
+        } else {
+            Task::none()
+        }
+    }
+
+    fn search(&mut self) -> Task<Message> {
+        let base = self.base();
+        let Some(item) = self.selected_mut() else {
+            return Task::none();
+        };
+        let Some(spotify) = &item.spotify else {
+            return Task::none();
+        };
+        let source = item.search_source(spotify);
+        let id = item.id;
+        if let Some(spotify) = &mut item.spotify {
+            spotify.searching = true;
+            spotify.error = None;
+        }
+        jobs::find(base, id, source)
+    }
+
+    /// Saves a change made outside the settings screen.
+    fn save(&mut self) {
+        if let Err(e) = settings::save(self.storage, &self.settings) {
+            self.notice = Some(e.to_string());
+        }
+    }
+}
+
+fn update(state: &mut State, message: Message) -> Task<Message> {
+    let lang = state.lang();
+    match message {
+        Message::Storage(storage) => {
+            if let Some((draft, _)) = &mut state.draft {
+                *draft = storage;
+            }
+        }
+        Message::DownloadDir(dir) => {
+            if let Some((_, draft)) = &mut state.draft {
+                draft.download_dir = dir;
+            }
+        }
+        Message::Format(format) => match &mut state.draft {
+            Some((_, draft)) => draft.format = format,
+            None => {
+                state.settings.format = format;
+                state.save();
+            }
+        },
+        Message::Language(language) => match &mut state.draft {
+            Some((_, draft)) => draft.language = language,
+            None => {
+                state.settings.language = language;
+                state.save();
+            }
+        },
+        Message::OpenSettings => {
+            state.notice = None;
+            state.draft = Some((state.storage, state.settings.clone()));
+        }
+        Message::CloseSettings => {
+            state.notice = None;
+            state.draft = None;
+        }
+        Message::SaveSettings => {
+            let Some((storage, draft)) = &state.draft else {
+                return Task::none();
+            };
+            let (storage, draft) = (*storage, draft.clone());
+            if draft.download_dir.trim().is_empty() {
+                state.notice = Some(strings::text(lang, Text::EmptyFolder).to_owned());
+            } else if let Err(e) = settings::save(storage, &draft) {
+                state.notice = Some(e.to_string());
+            } else {
+                state.storage = storage;
+                state.settings = draft;
+                state.configured = true;
+                state.draft = None;
+                state.notice = None;
+            }
+        }
+        Message::Link(link) => state.link = link,
+        Message::Add => match link::parse(&state.link) {
+            Ok(link) if !state.updating => {
+                state.link.clear();
+                state.notice = None;
+                state.resolving += 1;
+                return jobs::resolve(state.base(), link);
+            }
+            Ok(_) | Err(ParseError::Empty) => {}
+            Err(ParseError::Unsupported) => {
+                state.notice = Some(strings::text(lang, Text::ErrorUnsupported).to_owned());
+            }
+        },
+        Message::Resolved(result) => {
+            state.resolving = state.resolving.saturating_sub(1);
+            match result {
+                Ok(entries) if entries.is_empty() => {
+                    state.notice = Some(strings::text(lang, Text::NothingFound).to_owned());
+                }
+                Ok(entries) => {
+                    let mut requests = Vec::new();
+                    for entry in entries {
+                        let id = state.next_id;
+                        state.next_id += 1;
+                        state.items.push(Item::new(id, &entry));
+                        state.selected.get_or_insert(id);
+                        requests.push((id, entry));
+                    }
+                    return jobs::load(state.base(), requests);
+                }
+                Err(e) => state.notice = Some(e),
+            }
+        }
+        Message::Loaded(id, loaded) => {
+            if let Some(item) = state.item(id) {
+                item.loading = false;
+                item.track = loaded.track;
+                item.cover = loaded.cover;
+                if let (Some(spotify), Some(source)) = (&mut item.spotify, loaded.spotify) {
+                    spotify.source = source;
+                }
+                item.fill_fields();
+                if let Some(error) = loaded.error {
+                    item.status = Status::Failed(error);
+                }
+                return state.search_selected();
+            }
+        }
+        Message::Select(id) => {
+            state.selected = Some(id);
+            return state.search_selected();
+        }
+        Message::Check(id, checked) => {
+            if let Some(item) = state.item(id) {
+                item.checked = checked;
+            }
+        }
+        Message::Remove(id) => {
+            state.items.retain(|item| item.id != id);
+            if state.selected == Some(id) {
+                state.selected = state.items.first().map(|item| item.id);
+                return state.search_selected();
+            }
+        }
+        Message::Edit(field, mut value) => {
+            if matches!(field, Field::Year | Field::Number) {
+                value.retain(|c| c.is_ascii_digit());
+            }
+            if let Some(item) = state.selected_mut() {
+                *item.fields.get_mut(field) = value;
+            }
+        }
+        Message::Square(square) => {
+            if let Some(item) = state.selected_mut() {
+                item.square = square;
+            }
+        }
+        Message::CoverInput(input) => {
+            if let Some(item) = state.selected_mut() {
+                item.cover_input = input;
+            }
+        }
+        Message::ApplyCover => {
+            if let Some(item) = state.selected_mut()
+                && !item.cover_input.trim().is_empty()
+            {
+                item.cover_error = None;
+                return jobs::cover(item.id, item.cover_input.trim().to_owned());
+            }
+        }
+        Message::CoverLoaded(id, result) => {
+            if let Some(item) = state.item(id) {
+                match result {
+                    Ok(cover) => item.cover = Some(cover),
+                    Err(e) => item.cover_error = Some(e),
+                }
+            }
+        }
+        Message::LyricsAction(action) => {
+            if let Some(item) = state.selected_mut() {
+                item.lyrics.perform(action);
+            }
+        }
+        Message::FetchLyrics(provider) => {
+            if let Some(item) = state.selected_mut() {
+                item.lyrics_status = LyricsStatus::Searching;
+                return jobs::lyrics(item.id, provider, item.edited());
+            }
+        }
+        Message::LyricsFetched(id, result) => {
+            if let Some(item) = state.item(id) {
+                item.lyrics_status = match result {
+                    // The download job already has its copy of the text.
+                    Ok(Some(lyrics)) if !item.busy() => {
+                        item.lyrics = text_editor::Content::with_text(&lyrics.text);
+                        LyricsStatus::Found {
+                            synced: lyrics.synced,
+                        }
+                    }
+                    Ok(Some(_)) => LyricsStatus::Idle,
+                    Ok(None) => LyricsStatus::NotFound,
+                    Err(e) => LyricsStatus::Failed(e),
+                };
+            }
+        }
+        Message::Search => return state.search(),
+        Message::Matched(id, result) => {
+            if let Some(item) = state.item(id) {
+                let old = item.chosen();
+                let Some(spotify) = &mut item.spotify else {
+                    return Task::none();
+                };
+                spotify.searching = false;
+                match result {
+                    Ok(candidates) => {
+                        spotify.error = candidates
+                            .is_empty()
+                            .then(|| strings::text(lang, Text::NotFound).to_owned());
+                        spotify.candidates = candidates;
+                        item.choose(0, old);
+                    }
+                    Err(e) => spotify.error = Some(e),
+                }
+            }
+        }
+        Message::Choose(index) => {
+            if let Some(item) = state.selected_mut() {
+                let old = item.chosen();
+                item.choose(index, old);
+            }
+        }
+        Message::CopyLink(link) => return iced::clipboard::write(link),
+        Message::Download => {
+            if !state.can_download() {
+                return Task::none();
+            }
+            let mut queue = Vec::new();
+            for item in state.items.iter_mut().filter(|item| item.checked) {
+                queue.push(item.request());
+                item.status = Status::Queued;
+            }
+            let cancel = CancelToken::default();
+            state.downloading = Some(cancel.clone());
+            state.notice = None;
+            return jobs::download(
+                state.base(),
+                queue,
+                state.settings.format,
+                settings::expand(&state.settings.download_dir),
+                cancel,
+            );
+        }
+        Message::Cancel => {
+            if let Some(cancel) = &state.downloading {
+                cancel.cancel();
+            }
+        }
+        Message::Stage(id, stage) => {
+            if let Some(item) = state.item(id) {
+                item.status = Status::Working(stage);
+            }
+        }
+        Message::Finished(id, result) => {
+            if let Some(item) = state.item(id) {
+                item.status = match result {
+                    Ok(Some(path)) => {
+                        item.checked = false;
+                        Status::Done(path)
+                    }
+                    Ok(None) => Status::Idle,
+                    Err(e) => Status::Failed(e),
+                };
+            }
+        }
+        Message::QueueDone => {
+            state.downloading = None;
+            for item in &mut state.items {
+                if item.busy() {
+                    item.status = Status::Idle;
+                }
+            }
+        }
+        Message::CheckUpdates => {
+            if !state.working() {
+                state.updating = true;
+                state.notice = Some(strings::text(lang, Text::Checking).to_owned());
+                return jobs::update(state.base());
+            }
+        }
+        Message::Updated(result) => {
+            state.updating = false;
+            state.notice = Some(match result {
+                Ok(UpdateResult::UpToDate(version)) => {
+                    let current = strings::text(lang, Text::UpToDate);
+                    format!("yt-dlp {version}: {current}")
+                }
+                Ok(UpdateResult::Updated { from, to }) => format!("yt-dlp {from} → {to}"),
+                Err(e) => e,
+            });
+        }
+        Message::ToolProgress(tool) => state.tool = tool,
+    }
+    Task::none()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn track(album: Option<&str>, year: Option<u32>) -> TrackInfo {
+        TrackInfo {
+            id: "yt".to_owned(),
+            url: "https://music.youtube.com/watch?v=yt".to_owned(),
+            title: "Song".to_owned(),
+            artists: vec!["A".to_owned(), "B".to_owned()],
+            album: album.map(str::to_owned),
+            year,
+            track_number: None,
+            genres: Vec::new(),
+            duration_secs: None,
+            thumbnail: None,
+        }
+    }
+
+    #[test]
+    fn fields_round_trip() {
+        let mut edited = track(Some("Album"), Some(2020));
+        let mut fields = Fields::of(&edited);
+        fields.apply(&mut edited);
+        assert_eq!(edited, track(Some("Album"), Some(2020)));
+
+        fields.title = "  ".to_owned();
+        fields.artists = " C ,, D, ".to_owned();
+        fields.album.clear();
+        fields.apply(&mut edited);
+        assert_eq!(edited.title, "Song");
+        assert_eq!(edited.artists, ["C", "D"]);
+        assert_eq!(edited.album, None);
+    }
+
+    #[test]
+    fn another_hit_replaces_only_untouched_values() {
+        let mut fields = Fields::of(&track(None, Some(1999)));
+        let first = track(Some("First"), Some(2001));
+        fields.adopt(None, &first);
+        assert_eq!(
+            (fields.album.as_str(), fields.year.as_str()),
+            ("First", "1999")
+        );
+        fields.adopt(Some(&first), &track(Some("Second"), None));
+        assert_eq!(
+            (fields.album.as_str(), fields.year.as_str()),
+            ("Second", "1999")
+        );
+        fields.album = "Mine".to_owned();
+        fields.adopt(Some(&track(Some("Second"), None)), &first);
+        assert_eq!(fields.album, "Mine");
+    }
 }

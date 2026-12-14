@@ -11,7 +11,7 @@ const YT_DLP_RELEASES: &str = "https://github.com/yt-dlp/yt-dlp/releases/latest/
 const DENO_RELEASES: &str = "https://github.com/denoland/deno/releases/latest/download";
 const FFMPEG_RELEASES: &str = "https://github.com/yt-dlp/FFmpeg-Builds/releases/latest/download";
 
-/// Where the helper programs live: one folder per tool next to the executable.
+/// Where the helper programs live: one folder per tool inside `base`.
 pub struct Tools {
     base: PathBuf,
 }
@@ -27,14 +27,6 @@ pub enum Ffmpeg {
 impl Tools {
     pub fn new(base: PathBuf) -> Self {
         Self { base }
-    }
-
-    pub fn beside_exe() -> io::Result<Self> {
-        let exe = std::env::current_exe()?;
-        let dir = exe.parent().ok_or_else(|| {
-            io::Error::new(io::ErrorKind::NotFound, "executable has no parent folder")
-        })?;
-        Ok(Self::new(dir.to_path_buf()))
     }
 
     pub fn yt_dlp(&self) -> PathBuf {

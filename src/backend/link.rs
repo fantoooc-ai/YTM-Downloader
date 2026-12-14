@@ -19,6 +19,30 @@ pub struct Link {
     pub id: String,
 }
 
+impl Link {
+    /// The canonical address, which is what yt-dlp gets.
+    pub fn url(&self) -> String {
+        let id = &self.id;
+        let host = match self.source {
+            Source::YouTube => "www.youtube.com",
+            Source::YouTubeMusic => "music.youtube.com",
+            Source::Spotify => {
+                let kind = match self.kind {
+                    Kind::Track => "track",
+                    Kind::Album => "album",
+                    Kind::Playlist => "playlist",
+                };
+                return format!("https://open.spotify.com/{kind}/{id}");
+            }
+        };
+        match self.kind {
+            Kind::Track => format!("https://{host}/watch?v={id}"),
+            _ if id.starts_with("MPREb_") => format!("https://{host}/browse/{id}"),
+            _ => format!("https://{host}/playlist?list={id}"),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ParseError {
     Empty,
