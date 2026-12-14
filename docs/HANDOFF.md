@@ -12,7 +12,6 @@ T1, T2 done; CI (build + test on Windows/Linux/macOS) is green. fmt/clippy/test 
 - UI skeleton: `src/ui/{mod,strings}.rs` (input field + parse status; `Lang`/`Text`/`text()` for RU/EN).
 
 ## Open questions for the user
-- macOS has no ffmpeg download (no source chosen): the app tells the user to `brew install ffmpeg`. Keep that or pick a third-party build?
 - Live test by the user on their machine: `cargo test -- --ignored` (downloads yt-dlp and runs it), then a real YouTube Music link once the UI can download.
 - Default UI language on first launch (ask at T5).
 
@@ -26,6 +25,7 @@ T1, T2 done; CI (build + test on Windows/Linux/macOS) is green. fmt/clippy/test 
 - Lyrics: LRCLIB, manual input, and Genius (user accepts that it may break).
 
 - Tools: use system ffmpeg if found; otherwise and for yt-dlp and Deno the app keeps them in `./<tool name>/` (user wrote `./название_программы/`; read as next to the executable, one folder per tool: `yt-dlp/`, `deno/`, `ffmpeg/`).
+- macOS: no ffmpeg download; the app asks the user to `brew install ffmpeg` (user confirmed).
 - Output: UI has a field for the download folder; default is the OS music dir plus `YTM-Downloader` (Linux: `~/Music/YTM-Downloader/`).
 
 ## Tasks
