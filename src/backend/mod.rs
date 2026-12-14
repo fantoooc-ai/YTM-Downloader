@@ -3,6 +3,7 @@
 
 pub mod error;
 pub mod link;
+pub mod matching;
 pub mod spotify;
 pub mod tools;
 pub mod ytdlp;
