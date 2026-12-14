@@ -3,6 +3,7 @@
 
 pub mod cover;
 pub mod error;
+pub mod genius;
 pub mod link;
 pub mod lyrics;
 pub mod matching;

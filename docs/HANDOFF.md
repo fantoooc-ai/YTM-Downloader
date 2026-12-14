@@ -1,21 +1,25 @@
 # Handoff
 
-**Next agent:** claude[4] (T4, then T5)
-**In progress:** T4 (claude[4]). `tags.rs`, `cover.rs`, `lyrics.rs` done. Next step: `genius.rs`, then docs.
+**Next agent:** claude[4] (T5)
+**In progress:** nothing
 
 ## State
-T1, T2, T3 done. fmt/clippy/test pass on Rust 1.91 (39 tests + 3 ignored live tests); check CI status through the Actions API after pulling.
+T1–T4 done. fmt/clippy/test pass on Rust 1.91 (54 tests + 5 ignored live tests); check CI status through the Actions API after pulling.
 - `src/backend/link.rs`: link parser. `src/backend/error.rs`: `Error`, `Result`.
 - `src/backend/tools.rs`: `Tools::{beside_exe, yt_dlp, deno, ffmpeg, ensure_yt_dlp, ensure_deno, ensure_ffmpeg}` (download with progress callback, one folder per tool).
 - `src/backend/ytdlp.rs`: `fetch_info(tools, url, kind, cancel) -> Info`, `download(tools, track, format, out_dir, cancel, on_progress) -> PathBuf`, `update`, `version`, `Format`, `CancelToken`.
 - `src/backend/spotify.rs`: `fetch(kind, id) -> Embed::{Track, Collection}`, `fetch_track(id)`, `parse_embed(html)` (pure, tested on invented fixtures in `src/backend/fixtures/`), `SpotifyTrack::apply_to(&mut TrackInfo)`.
 - `src/backend/matching.rs`: `find(tools, &SpotifyTrack, cancel) -> Vec<Candidate{track, score}>`, best first, up to 6.
+- `src/backend/cover.rs`: `fetch(url) -> bytes` (YouTube size fallbacks), `prepare(bytes, square) -> Cover`.
+- `src/backend/tags.rs`: `write(path, &TrackInfo, Option<&Cover>, Option<lyrics>)`, `rename(path, &TrackInfo) -> PathBuf` (`Artist - Title`, never overwrites, adds ` (2)`).
+- `src/backend/lyrics.rs` (LRCLIB) and `genius.rs` (scraping, isolated): `fetch(&TrackInfo) -> Result<Option<Lyrics{text, synced}>>`; both return `None` without artists.
 - The engine API is blocking (std threads, no async runtime); T5 wraps it in iced tasks. `backend/mod.rs` has `allow(dead_code)` until the UI uses it: remove it in T5.
 - UI skeleton: `src/ui/{mod,strings}.rs` (input field + parse status; `Lang`/`Text`/`text()` for RU/EN).
 
 ## Open questions for the user
-- Live test by the user on their machine: `cargo test -- --ignored` (downloads yt-dlp and runs it; also `spotify::tests::live_fetch` and `matching::tests::live_find`: read the printed scores of `live_find` with `-- --ignored --nocapture` and tell the next agent if the best candidate is wrong), then a real YouTube Music link once the UI can download.
+- Live test by the user on their machine: `cargo test -- --ignored` (downloads yt-dlp and runs it; also `lyrics::tests::live_fetch`, `genius::tests::live_fetch`, `spotify::tests::live_fetch` and `matching::tests::live_find`: read the printed scores of `live_find` with `-- --ignored --nocapture` and tell the next agent if the best candidate is wrong), then a real YouTube Music link once the UI can download.
 - Default UI language on first launch (ask at T5).
+- Lyrics in the UI (ask at T5): fetch automatically or by button; LRCLIB first then Genius, or the user picks.
 
 ## Decisions
 - Platforms: Windows, Linux, macOS. The user cannot test macOS.
@@ -41,7 +45,7 @@ T1, T2, T3 done. fmt/clippy/test pass on Rust 1.91 (39 tests + 3 ignored live te
 - [x] T1 [2] Cargo skeleton (iced 0.14; src/backend, src/ui; don't name a module `core`), link parser with tests, UI strings in one place for RU/EN (no i18n crate), CI build+test on Windows/Linux/macOS
 - [x] T2 [2] download engine: fetch tools, metadata, download, progress, cancel, format choice, yt-dlp update
 - [x] T3 [3] Spotify metadata + YouTube Music matching
-- [ ] T4 [4] tags and cover (lofty), lyrics (LRCLIB, Genius)
+- [x] T4 [4] tags and cover (lofty), lyrics (LRCLIB, Genius)
 - [ ] T5 [4] UI: list left, editor right, update button, system theme, RU/EN switcher
 - [ ] T6 [1] review, packaging for the three platforms
 
@@ -62,6 +66,10 @@ T1, T2, T3 done. fmt/clippy/test pass on Rust 1.91 (39 tests + 3 ignored live te
 - T3 matching: yt-dlp's YouTube Music search entries carry only id, url and title (checked in yt-dlp source), so `find` looks up the first 6 hits with their own yt-dlp calls in parallel (6 processes at once) and scores title (word overlap 0.5), artists (0.3), length (0.2, within 2 s = equal, 10 s+ = different). Search URL: `https://music.youtube.com/search?q=..#songs`.
 - T3 not verified live: ureq with its default User-Agent against open.spotify.com (the user's saved pages came from a browser), YouTube Music search through yt-dlp. The embed page contains an anonymous session `accessToken`: not stored, not used, never put into fixtures.
 
+- T4 flow for T5: `download` -> `cover::fetch(thumbnail)` (or `fs::read` of the user's file) -> `cover::prepare(bytes, square)` (square on by default, toggle in the editor) -> `tags::write` -> `tags::rename`. A cover or lyrics error must not fail the download.
+- T4 tags: several artists/genres are joined with ", "; ID3v2.3 for MP3/WAV; LRC text sits in USLT / LYRICS / ©lyr (checked with ffprobe for all 5 formats).
+- T4 not verified live: lrclib.net, genius.com (also the search JSON and page layout, taken from the LyricsGenius source), image downloads through ureq.
+
 ## Log
 - 2026-12-14 claude[2]: T1. Assumptions: `watch?v=..&list=..` parses as a track; `OLAK5uy_` playlist ids and `/browse/MPREb_` are albums (heuristic); Spotify ids only checked as alphanumeric. Default `Lang` is En until T5 asks the user. Theme left to iced default (T5 does system theme).
 - 2026-12-14 claude[1]: goal, agent rules, task plan.
@@ -69,3 +77,4 @@ T1, T2, T3 done. fmt/clippy/test pass on Rust 1.91 (39 tests + 3 ignored live te
 - 2026-12-14 claude[2]: T2 done: tools fetch (yt-dlp, Deno, ffmpeg), info, download, progress, cancel, update. CI fixed (checkout v7).
 - 2026-12-14 claude[3]: T3 done: Spotify embed parser, YouTube Music matcher (best + up to 5), tests on invented fixtures and a fake yt-dlp. Live checks left to the user.
 - 2026-12-14 claude[3]: at the user's request T4 goes to claude[4] (claude[3] is low on tokens); T5 stays with claude[4] after it.
+- 2026-12-14 claude[4]: T4 done. Assumptions: an existing file gets ` (2)` (user was told, no objection); LRCLIB timed lyrics only within 3 s of the track length, else plain.
