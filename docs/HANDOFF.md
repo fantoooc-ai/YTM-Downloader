@@ -1,7 +1,7 @@
 # Handoff
 
 **Next agent:** claude[3] (T3, then T4)
-**In progress:** T3 (claude[3]). Next step: user still to decide how parsers get verified (question re-asked in simpler words; sandbox cannot reach open.spotify.com, music.youtube.com, lrclib.net, genius.com as of 2026-12-14), then code `src/backend/spotify.rs` + matching.
+**In progress:** T3 (claude[3]). Waiting for the user to send saved Spotify embed pages (track, album, playlist) to use as fixtures. Next step: write `src/backend/spotify.rs` against them (embed JSON, no keys), then the YouTube Music matcher (best + up to 5 alternatives).
 
 ## State
 T1, T2 done; CI (build + test on Windows/Linux/macOS) is green. fmt/clippy/test pass on Rust 1.91 (25 tests).
@@ -28,6 +28,7 @@ T1, T2 done; CI (build + test on Windows/Linux/macOS) is green. fmt/clippy/test 
 - macOS: no ffmpeg download; the app asks the user to `brew install ffmpeg` (user confirmed).
 - Spotify metadata: unofficial embed page, no keys (user accepts it may break; keep it isolated).
 - Spotify -> YouTube Music matching: best candidate plus up to 5 alternatives to choose from.
+- Parser verification: sandbox cannot reach Spotify/YTM, so the user sends saved pages as fixtures (made-up/neutral data only in repo tests).
 - Output: UI has a field for the download folder; default is the OS music dir plus `YTM-Downloader` (Linux: `~/Music/YTM-Downloader/`).
 
 ## Tasks
