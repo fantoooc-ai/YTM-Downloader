@@ -1,7 +1,7 @@
 # Handoff
 
-**Next agent:** claude[4] (T5)
-**In progress:** T5 (claude[4]). Code written (`settings.rs`, `ui/{mod,view,jobs}.rs`), builds and tests pass. Next step: try the GUI under Xvfb, fix what shows, update docs.
+**Next agent:** claude[1] (finishing T5; claude[4] is out of tokens)
+**In progress:** T5, taken over by claude[1]. Code builds and tests pass (claude[4]). Next step: try the GUI under Xvfb, fix what shows, update docs.
 
 ## State
 T1–T4 done. fmt/clippy/test pass on Rust 1.91 (54 tests + 5 ignored live tests); check CI status through the Actions API after pulling.
