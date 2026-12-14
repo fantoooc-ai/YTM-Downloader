@@ -1,7 +1,7 @@
 # Handoff
 
 **Next agent:** claude[4] (T4, then T5)
-**In progress:** T4 (claude[4]). Next step: waiting for the user's answers (file naming, 16:9 cover, synced lyrics storage), then write tags/cover/lyrics code.
+**In progress:** T4 (claude[4]). Next step: write `backend/{tags,cover}.rs`, then `lyrics.rs` and `genius.rs`.
 
 ## State
 T1, T2, T3 done. fmt/clippy/test pass on Rust 1.91 (39 tests + 3 ignored live tests); check CI status through the Actions API after pulling.
@@ -32,6 +32,9 @@ T1, T2, T3 done. fmt/clippy/test pass on Rust 1.91 (39 tests + 3 ignored live te
 - Spotify -> YouTube Music matching: best candidate plus up to 5 alternatives to choose from.
 - Parser verification: sandbox cannot reach Spotify/YTM, so the user sends saved pages as fixtures (made-up/neutral data only in repo tests).
 - Output: UI has a field for the download folder; default is the OS music dir plus `YTM-Downloader` (Linux: `~/Music/YTM-Downloader/`).
+- Files: one folder, named `Artist - Title`.
+- Cover: YouTube 16:9 is cropped to a square by default; the editor (T5) gets a toggle to keep the original.
+- Timed (LRC) lyrics go into the file tags only, no `.lrc` files.
 
 ## Tasks
 - [x] T0 [1] repository docs
