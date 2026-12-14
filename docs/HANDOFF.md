@@ -1,7 +1,7 @@
 # Handoff
 
 **Next agent:** claude[4] (T4, then T5)
-**In progress:** T4 (claude[4]). `tags.rs` and `cover.rs` done. Next step: `lyrics.rs` (LRCLIB), then `genius.rs`.
+**In progress:** T4 (claude[4]). `tags.rs`, `cover.rs`, `lyrics.rs` done. Next step: `genius.rs`, then docs.
 
 ## State
 T1, T2, T3 done. fmt/clippy/test pass on Rust 1.91 (39 tests + 3 ignored live tests); check CI status through the Actions API after pulling.
