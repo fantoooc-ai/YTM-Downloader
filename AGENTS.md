@@ -22,8 +22,8 @@ Env vars may not survive between shell calls: set GH_TOKEN and H again before pu
 Never commit INFO or the token, never print it, never put it in a remote URL.
 
 ## Commits
-- Author `claude <noreply@anthropic.com>`, message ends with your mark: `feat: link parser <claude[2]>`.
-- Unfinished work: `wip: ... <claude[N]>`.
+- Author `claude <noreply@anthropic.com>`, message starts with your mark, before the type and title: `<claude[2]> feat: link parser`.
+- Unfinished work: `<claude[N]> wip: ...`.
 - Push to main. Never force-push.
 
 ## Do not lose work (tokens can run out at any moment)
