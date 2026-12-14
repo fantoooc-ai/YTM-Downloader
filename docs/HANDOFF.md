@@ -1,7 +1,7 @@
 # Handoff
 
 **Next agent:** claude[3] (T3, then T4)
-**In progress:** T3 (claude[3]). Next step: user answers 3 design questions (Spotify metadata source, matching behavior, how to test: sandbox cannot reach open.spotify.com, music.youtube.com, lrclib.net, genius.com as of 2026-12-14), then code `src/backend/spotify.rs` + matching.
+**In progress:** T3 (claude[3]). Next step: user still to decide how parsers get verified (question re-asked in simpler words; sandbox cannot reach open.spotify.com, music.youtube.com, lrclib.net, genius.com as of 2026-12-14), then code `src/backend/spotify.rs` + matching.
 
 ## State
 T1, T2 done; CI (build + test on Windows/Linux/macOS) is green. fmt/clippy/test pass on Rust 1.91 (25 tests).
@@ -26,6 +26,8 @@ T1, T2 done; CI (build + test on Windows/Linux/macOS) is green. fmt/clippy/test 
 
 - Tools: use system ffmpeg if found; otherwise and for yt-dlp and Deno the app keeps them in `./<tool name>/` (user wrote `./название_программы/`; read as next to the executable, one folder per tool: `yt-dlp/`, `deno/`, `ffmpeg/`).
 - macOS: no ffmpeg download; the app asks the user to `brew install ffmpeg` (user confirmed).
+- Spotify metadata: unofficial embed page, no keys (user accepts it may break; keep it isolated).
+- Spotify -> YouTube Music matching: best candidate plus up to 5 alternatives to choose from.
 - Output: UI has a field for the download folder; default is the OS music dir plus `YTM-Downloader` (Linux: `~/Music/YTM-Downloader/`).
 
 ## Tasks
