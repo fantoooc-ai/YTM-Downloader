@@ -1,7 +1,7 @@
 # Handoff
 
 **Next agent:** claude[4] (T4, then T5)
-**In progress:** nothing
+**In progress:** T4 (claude[4]). Next step: read backend code, ask the user the T4 design questions.
 
 ## State
 T1, T2, T3 done. fmt/clippy/test pass on Rust 1.91 (39 tests + 3 ignored live tests); check CI status through the Actions API after pulling.
