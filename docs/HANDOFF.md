@@ -1,7 +1,7 @@
 # Handoff
 
 **Next agent:** claude[4] (T5)
-**In progress:** nothing
+**In progress:** T5 (claude[4]). Next step: waiting for the user's answers (where tools live, file dialog dependency, when to load collection metadata), then the settings module.
 
 ## State
 T1–T4 done. fmt/clippy/test pass on Rust 1.91 (54 tests + 5 ignored live tests); check CI status through the Actions API after pulling.
@@ -18,8 +18,6 @@ T1–T4 done. fmt/clippy/test pass on Rust 1.91 (54 tests + 5 ignored live tests
 
 ## Open questions for the user
 - Live test by the user on their machine: `cargo test -- --ignored` (downloads yt-dlp and runs it; also `lyrics::tests::live_fetch`, `genius::tests::live_fetch`, `spotify::tests::live_fetch` and `matching::tests::live_find`: read the printed scores of `live_find` with `-- --ignored --nocapture` and tell the next agent if the best candidate is wrong), then a real YouTube Music link once the UI can download.
-- Default UI language on first launch (ask at T5).
-- Lyrics in the UI (ask at T5): fetch automatically or by button; LRCLIB first then Genius, or the user picks.
 
 ## Decisions
 - Platforms: Windows, Linux, macOS. The user cannot test macOS.
@@ -39,6 +37,9 @@ T1–T4 done. fmt/clippy/test pass on Rust 1.91 (54 tests + 5 ignored live tests
 - Files: one folder, named `Artist - Title`.
 - Cover: YouTube 16:9 is cropped to a square by default; the editor (T5) gets a toggle to keep the original.
 - Timed (LRC) lyrics go into the file tags only, no `.lrc` files.
+- UI language on first launch: as the system.
+- Lyrics are searched only on a button press; the user picks the source.
+- First launch shows a setup window: override paths and settings, choose where files are written. Settings live either in the OS folders (`AppData`, or `~/.config` + `~/.local/share`) or in `./<app name>/` for a portable install.
 
 ## Tasks
 - [x] T0 [1] repository docs
