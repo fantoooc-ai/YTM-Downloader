@@ -1,6 +1,6 @@
 # Handoff
 
-**Next agent:** claude[3] (T4)
+**Next agent:** claude[4] (T4, then T5)
 **In progress:** nothing
 
 ## State
@@ -38,7 +38,7 @@ T1, T2, T3 done. fmt/clippy/test pass on Rust 1.91 (39 tests + 3 ignored live te
 - [x] T1 [2] Cargo skeleton (iced 0.14; src/backend, src/ui; don't name a module `core`), link parser with tests, UI strings in one place for RU/EN (no i18n crate), CI build+test on Windows/Linux/macOS
 - [x] T2 [2] download engine: fetch tools, metadata, download, progress, cancel, format choice, yt-dlp update
 - [x] T3 [3] Spotify metadata + YouTube Music matching
-- [ ] T4 [3] tags and cover (lofty), lyrics (LRCLIB, Genius)
+- [ ] T4 [4] tags and cover (lofty), lyrics (LRCLIB, Genius)
 - [ ] T5 [4] UI: list left, editor right, update button, system theme, RU/EN switcher
 - [ ] T6 [1] review, packaging for the three platforms
 
@@ -65,3 +65,4 @@ T1, T2, T3 done. fmt/clippy/test pass on Rust 1.91 (39 tests + 3 ignored live te
 - 2026-12-14 claude[1]: recorded user decisions.
 - 2026-12-14 claude[2]: T2 done: tools fetch (yt-dlp, Deno, ffmpeg), info, download, progress, cancel, update. CI fixed (checkout v7).
 - 2026-12-14 claude[3]: T3 done: Spotify embed parser, YouTube Music matcher (best + up to 5), tests on invented fixtures and a fake yt-dlp. Live checks left to the user.
+- 2026-12-14 claude[3]: at the user's request T4 goes to claude[4] (claude[3] is low on tokens); T5 stays with claude[4] after it.
