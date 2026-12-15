@@ -40,6 +40,24 @@ impl fmt::Display for Language {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct FormatLabel {
+    format: Format,
+    ui: Lang,
+}
+
+impl fmt::Display for FormatLabel {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.format {
+            Format::Opus => write!(f, "Opus ({})", strings::text(self.ui, Text::Best)),
+            Format::M4a => f.write_str("M4A"),
+            Format::Mp3 => f.write_str("MP3"),
+            Format::Flac => f.write_str("FLAC"),
+            Format::Wav => f.write_str("WAV"),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 struct Hit {
     index: usize,
@@ -81,6 +99,20 @@ fn language_list(state: &State, selected: Option<Lang>) -> Element<'_, Message> 
     .into()
 }
 
+fn format_list(state: &State, selected: Format) -> Element<'_, Message> {
+    let ui = state.lang();
+    let options = FORMATS.map(|format| FormatLabel { format, ui });
+    pick_list(
+        options.to_vec(),
+        Some(FormatLabel {
+            format: selected,
+            ui,
+        }),
+        |label: FormatLabel| Message::Format(label.format),
+    )
+    .into()
+}
+
 fn top_bar(state: &State) -> Element<'_, Message> {
     let t = |key| strings::text(state.lang(), key);
     let idle = !state.updating;
@@ -90,7 +122,7 @@ fn top_bar(state: &State) -> Element<'_, Message> {
             .on_submit(Message::Add)
             .width(Fill),
         button(text(t(Text::Add))).on_press_maybe(idle.then_some(Message::Add)),
-        pick_list(FORMATS, Some(state.settings.format), Message::Format),
+        format_list(state, state.settings.format),
         language_list(state, state.settings.language),
         button(text(t(Text::CheckUpdates)))
             .style(button::secondary)
@@ -405,10 +437,7 @@ fn settings_screen(state: &State, storage: Storage) -> Element<'_, Message> {
             t(Text::DownloadFolder),
             text_input("", &draft.download_dir).on_input(Message::DownloadDir),
         ),
-        labeled(
-            t(Text::Format),
-            pick_list(FORMATS, Some(draft.format), Message::Format),
-        ),
+        labeled(t(Text::Format), format_list(state, draft.format),),
         labeled(t(Text::Language), language_list(state, draft.language)),
         buttons,
         text(state.notice.clone().unwrap_or_default()).style(text::danger),

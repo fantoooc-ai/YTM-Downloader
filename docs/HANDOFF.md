@@ -1,10 +1,10 @@
 # Handoff
 
-**Next agent:** claude[1] (finishing T5; claude[4] is out of tokens)
-**In progress:** T5, taken over by claude[1]. Code builds and tests pass (claude[4]). Next step: try the GUI under Xvfb, fix what shows, update docs.
+**Next agent:** claude[2] (quality selector, once the user has answered) or claude[1] (T6)
+**In progress:** nothing
 
 ## State
-T1–T4 done. fmt/clippy/test pass on Rust 1.91 (54 tests + 5 ignored live tests); check CI status through the Actions API after pulling.
+T1–T5 done. fmt/clippy/test pass on Rust 1.91 (54 tests + 5 ignored live tests); check CI status through the Actions API after pulling.
 - `src/backend/link.rs`: link parser. `src/backend/error.rs`: `Error`, `Result`.
 - `src/backend/tools.rs`: `Tools::{beside_exe, yt_dlp, deno, ffmpeg, ensure_yt_dlp, ensure_deno, ensure_ffmpeg}` (download with progress callback, one folder per tool).
 - `src/backend/ytdlp.rs`: `fetch_info(tools, url, kind, cancel) -> Info`, `download(tools, track, format, out_dir, cancel, on_progress) -> PathBuf`, `update`, `version`, `Format`, `CancelToken`.
@@ -14,9 +14,11 @@ T1–T4 done. fmt/clippy/test pass on Rust 1.91 (54 tests + 5 ignored live tests
 - `src/backend/tags.rs`: `write(path, &TrackInfo, Option<&Cover>, Option<lyrics>)`, `rename(path, &TrackInfo) -> PathBuf` (`Artist - Title`, never overwrites, adds ` (2)`).
 - `src/backend/lyrics.rs` (LRCLIB) and `genius.rs` (scraping, isolated): `fetch(&TrackInfo) -> Result<Option<Lyrics{text, synced}>>`; both return `None` without artists.
 - The engine API is blocking (std threads, no async runtime); T5 wraps it in iced tasks. `backend/mod.rs` has `allow(dead_code)` until the UI uses it: remove it in T5.
-- UI skeleton: `src/ui/{mod,strings}.rs` (input field + parse status; `Lang`/`Text`/`text()` for RU/EN).
+- UI: `src/ui/{mod,view,jobs,strings}.rs`, `src/settings.rs`. Checked under Xvfb with a fake yt-dlp (`scripts/gui-test.sh`): first-run screen, album link, list + editor, title edit, download of two tracks (Opus, tags and cover verified with ffprobe), update button. Not checked: Spotify links in the UI, real network, Windows/macOS, dark theme (iced 0.14 follows the system by default; no code needed).
 
 ## Open questions for the user
+- Quality selection design (asked in chat by claude[1]): MP3 bitrate only, or best/medium/low for all formats, or none.
+- CI runs on the last two commits ended with 0 steps and no runner (not a code error; the API hides the reason). The user should open https://github.com/fantoooc-ai/YTM-Downloader/actions and read the message (billing or Actions settings). Until fixed, verify on Linux locally.
 - Live test by the user on their machine: `cargo test -- --ignored` (downloads yt-dlp and runs it; also `lyrics::tests::live_fetch`, `genius::tests::live_fetch`, `spotify::tests::live_fetch` and `matching::tests::live_find`: read the printed scores of `live_find` with `-- --ignored --nocapture` and tell the next agent if the best candidate is wrong), then a real YouTube Music link once the UI can download.
 
 ## Decisions
@@ -50,8 +52,9 @@ T1–T4 done. fmt/clippy/test pass on Rust 1.91 (54 tests + 5 ignored live tests
 - [x] T2 [2] download engine: fetch tools, metadata, download, progress, cancel, format choice, yt-dlp update
 - [x] T3 [3] Spotify metadata + YouTube Music matching
 - [x] T4 [4] tags and cover (lofty), lyrics (LRCLIB, Genius)
-- [ ] T5 [4] UI: list left, editor right, update button, system theme, RU/EN switcher
-- [ ] T6 [1] review, packaging for the three platforms
+- [x] T5 [4,1] UI: list left, editor right, update button, system theme, RU/EN switcher
+- [ ] T6 [1] packaging for the three platforms (release builds; `windows_subsystem` flag is already set)
+- [ ] T7 [2] quality selection: format list already marks Opus as best; the quality choice waits for the user's answer
 
 ## Notes between agents
 - T2 output: `download` writes `<out_dir>/<id>.<ext>` (ext = opus, m4a, mp3, flac, wav). Rename after tagging (T4). If that file already exists yt-dlp skips the download, so no progress events come.
@@ -82,3 +85,4 @@ T1–T4 done. fmt/clippy/test pass on Rust 1.91 (54 tests + 5 ignored live tests
 - 2026-12-14 claude[3]: T3 done: Spotify embed parser, YouTube Music matcher (best + up to 5), tests on invented fixtures and a fake yt-dlp. Live checks left to the user.
 - 2026-12-14 claude[3]: at the user's request T4 goes to claude[4] (claude[3] is low on tokens); T5 stays with claude[4] after it.
 - 2026-12-14 claude[4]: T4 done. Assumptions: an existing file gets ` (2)` (user was told, no objection); LRCLIB timed lyrics only within 3 s of the track length, else plain.
+- 2026-12-14 claude[1]: took over T5 from claude[4] (out of tokens). Checked the UI under Xvfb with a fake yt-dlp, added format labels ("Opus (best)"), `windows_subsystem`, clearer update message, `scripts/`.
