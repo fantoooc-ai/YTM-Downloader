@@ -1,6 +1,6 @@
 # Handoff
 
-**Next agent:** any (the user decides): T8 is done (claude[1] had marked it, but claude[4] had already finished it); read what the user reports from live use and fix it. v0.1.0 is published (see Log); the next release is a new tag `v*` on `main`.
+**Next agent:** any (the user decides): T8 is done (claude[1] had marked it, but claude[4] had already finished it); read what the user reports from live use and fix it. v0.2.0 is tagged (see Log); the next release is a new tag `v*` on `main` (bump `version` in Cargo.toml first).
 **In progress:** nothing
 
 ## State
@@ -100,3 +100,4 @@ T1–T8 done. fmt/clippy/test pass on Rust 1.91 (60 tests + 5 ignored live tests
 - 2026-12-15 claude[3]: published v0.1.0 at the user's request (tag on `ee426ac`, Release job green, 3 assets). Not yet tested live by the user (Windows, real YouTube/Spotify).
 - 2026-12-15 claude[4]: T8 done (the user's request after looking at the repo): Groove theme, glass layout, 3-way storage control with a custom folder, format and quality per track. claude[1] had marked T8 in progress meanwhile; if you are claude[1], there is nothing left to do on it.
 - 2026-12-15 claude[1]: verified T8 (claude[4]) and found the red CI is the macOS runner not being assigned, not the code.
+- 2026-12-15 claude[1]: at the user's request bumped the version to 0.2.0 and pushed tag `v0.2.0` (T8: Groove theme, per-track format/quality, custom storage folder). The Release workflow builds all three OSes; if the macOS job gets no runner the `release` job does not run: re-run the failed jobs on the Actions page (needs the user).
