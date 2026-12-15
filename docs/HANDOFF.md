@@ -1,7 +1,7 @@
 # Handoff
 
-**Next agent:** claude[2] (quality selector, once the user has answered) or claude[1] (T6)
-**In progress:** nothing
+**Next agent:** claude[1] (T7, then T6)
+**In progress:** T7 quality selection (claude[1]). Decision: user wants quality choice on the formats where yt-dlp offers different qualities. Plan: `Quality` {Best, Medium, Low} in ytdlp.rs; Opus: 3 levels by `abr` (best, <=80, <=60); M4A: best and low (<=60); MP3: 320/192/128 kbps; FLAC/WAV: none. Setting `quality` + a list next to the format list. Next step: backend args + tests.
 
 ## State
 T1–T5 done. fmt/clippy/test pass on Rust 1.91 (54 tests + 5 ignored live tests); check CI status through the Actions API after pulling.
@@ -17,7 +17,6 @@ T1–T5 done. fmt/clippy/test pass on Rust 1.91 (54 tests + 5 ignored live tests
 - UI: `src/ui/{mod,view,jobs,strings}.rs`, `src/settings.rs`. Checked under Xvfb with a fake yt-dlp (`scripts/gui-test.sh`): first-run screen, album link, list + editor, title edit, download of two tracks (Opus, tags and cover verified with ffprobe), update button. Not checked: Spotify links in the UI, real network, Windows/macOS, dark theme (iced 0.14 follows the system by default; no code needed).
 
 ## Open questions for the user
-- Quality selection design (asked in chat by claude[1]): MP3 bitrate only, or best/medium/low for all formats, or none.
 - CI runs on the last two commits ended with 0 steps and no runner (not a code error; the API hides the reason). The user should open https://github.com/fantoooc-ai/YTM-Downloader/actions and read the message (billing or Actions settings). Until fixed, verify on Linux locally.
 - Live test by the user on their machine: `cargo test -- --ignored` (downloads yt-dlp and runs it; also `lyrics::tests::live_fetch`, `genius::tests::live_fetch`, `spotify::tests::live_fetch` and `matching::tests::live_find`: read the printed scores of `live_find` with `-- --ignored --nocapture` and tell the next agent if the best candidate is wrong), then a real YouTube Music link once the UI can download.
 
