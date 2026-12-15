@@ -15,7 +15,7 @@ use crate::backend::link::{Kind, Link, Source};
 use crate::backend::lyrics::Lyrics;
 use crate::backend::spotify::{self, Embed, SpotifyTrack};
 use crate::backend::tools::Tools;
-use crate::backend::ytdlp::{self, CancelToken, Format, Info, TrackInfo, UpdateResult};
+use crate::backend::ytdlp::{self, CancelToken, Format, Info, Quality, TrackInfo, UpdateResult};
 use crate::backend::{cover, genius, lyrics, matching, tags};
 use crate::settings;
 
@@ -332,6 +332,7 @@ fn download_one(
     tools: &Tools,
     mut request: Download,
     format: Format,
+    quality: Quality,
     out_dir: &Path,
     cancel: &CancelToken,
     sender: &Sender,
@@ -350,13 +351,21 @@ fn download_one(
 
     let mut last = None;
     report(Stage::Downloading(None));
-    let path = ytdlp::download(tools, &request.track, format, out_dir, cancel, |progress| {
-        let now = percent(progress.downloaded, progress.total);
-        if last != now {
-            last = now;
-            report(Stage::Downloading(now));
-        }
-    })?;
+    let path = ytdlp::download(
+        tools,
+        &request.track,
+        format,
+        quality,
+        out_dir,
+        cancel,
+        |progress| {
+            let now = percent(progress.downloaded, progress.total);
+            if last != now {
+                last = now;
+                report(Stage::Downloading(now));
+            }
+        },
+    )?;
 
     report(Stage::Tagging);
     // The track is worth keeping even if its cover cannot be had.
@@ -374,6 +383,7 @@ pub fn download(
     base: PathBuf,
     queue: Vec<Download>,
     format: Format,
+    quality: Quality,
     out_dir: PathBuf,
     cancel: CancelToken,
 ) -> Task<Message> {
@@ -386,7 +396,7 @@ pub fn download(
             }
             let item = request.item;
             let result = setup.clone().and_then(|()| {
-                match download_one(&tools, request, format, &out_dir, &cancel, &sender) {
+                match download_one(&tools, request, format, quality, &out_dir, &cancel, &sender) {
                     Ok(path) => Ok(Some(path)),
                     Err(Error::Cancelled) => Ok(None),
                     Err(e) => Err(e.to_string()),
