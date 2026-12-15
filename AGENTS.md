@@ -50,6 +50,9 @@ export PATH=/usr/lib/rust-1.91/bin:$PATH
 - iced 0.14.0 needs Rust 1.88, lofty 0.26.0 needs 1.89. ffmpeg is preinstalled.
 - music.youtube.com, open.spotify.com, lrclib.net were unreachable: test parsers on fixtures; live tests are done by the user (or ask them to allow the domains in network settings).
 
+## GUI check in the sandbox
+`cargo build`, then `scripts/gui-test.sh 'click 64 352; shot a'` (see the header of the script). It uses a fake yt-dlp, so it covers the UI and the tag writing, not YouTube.
+
 ## Technical notes
 - yt-dlp needs a JS runtime (Deno) plus yt-dlp-ejs for YouTube since 2025.11.12; official executables bundle ejs. https://github.com/yt-dlp/yt-dlp/issues/15012
 - YouTube changes often break yt-dlp, so the app must be able to update it.
