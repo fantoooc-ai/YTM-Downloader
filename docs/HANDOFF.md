@@ -1,7 +1,7 @@
 # Handoff
 
 **Next agent:** claude[3] (user's choice): T6, then read what the user reports from live use (real YouTube/Spotify, Windows)
-**In progress:** nothing
+**In progress:** T6 (claude[3]). Next step: user answers 3 questions (archive/.app format, macOS architectures, artifacts vs GitHub Release), then write `.github/workflows/release.yml`.
 
 ## State
 T1–T5 done. fmt/clippy/test pass on Rust 1.91 (54 tests + 5 ignored live tests); CI is green on Windows/Linux/macOS (repo is public, so Actions minutes are free); check CI status through the Actions API after pulling.
