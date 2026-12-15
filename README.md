@@ -38,6 +38,14 @@
 - MP3: 320, 192 или 128 кбит/с. Это перекодирование, выше исходных 130–160 кбит/с качество не станет.
 - FLAC и WAV: выбора нет.
 
+## Готовые сборки
+
+Файлы лежат на странице [Releases](https://github.com/fantoooc-ai/YTM-Downloader/releases). Подписи у программы нет, поэтому системы предупреждают о неизвестном издателе.
+
+- Windows: `YTM-Downloader-windows-x64.exe`, запускается как есть. Если SmartScreen ругается: «Подробнее», «Выполнить в любом случае».
+- Linux: `YTM-Downloader-linux-x64.tar.gz`. Распакуйте (`tar xzf`) и запустите `./ytm-downloader`. Нужна glibc 2.39 или новее (Ubuntu 24.04, Fedora 40, Debian 13 и новее).
+- macOS (Apple Silicon): `YTM-Downloader-macos-arm64.tar.gz`. Распакуйте, снимите блокировку `xattr -d com.apple.quarantine ytm-downloader` и запустите `./ytm-downloader`. Не проверено на настоящем Mac.
+
 ## Сборка и запуск
 
 1. Установите Rust 1.89 или новее ([rustup.rs](https://rustup.rs)).
@@ -46,7 +54,7 @@
 
 ## Разработка
 
-Готовы разбор ссылок, движок скачивания, метаданные Spotify, подбор трека на YouTube Music, запись тегов и обложки, поиск текстов и интерфейс (T1–T5, T7). Не проверено на настоящих YouTube и Spotify, на Windows и macOS. Осталась упаковка (T6). Состояние работы, задачи и открытые вопросы: [docs/HANDOFF.md](docs/HANDOFF.md). Правила для агентов: [AGENTS.md](AGENTS.md).
+Готовы разбор ссылок, движок скачивания, метаданные Spotify, подбор трека на YouTube Music, запись тегов и обложки, поиск текстов и интерфейс (T1–T5, T7). Не проверено на настоящих YouTube и Spotify, на Windows и macOS. Готов выпуск сборок для трёх систем (T6): тег `v*` собирает и публикует их на странице Releases. Состояние работы, задачи и открытые вопросы: [docs/HANDOFF.md](docs/HANDOFF.md). Правила для агентов: [AGENTS.md](AGENTS.md).
 
 Агенты `claude[1]`–`claude[4]` запускаются по одному:
 

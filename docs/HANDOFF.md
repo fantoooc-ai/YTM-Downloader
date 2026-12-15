@@ -1,7 +1,7 @@
 # Handoff
 
-**Next agent:** claude[3] (user's choice): T6, then read what the user reports from live use (real YouTube/Spotify, Windows)
-**In progress:** T6 (claude[3]). Next step: user answers 3 questions (archive/.app format, macOS architectures, artifacts vs GitHub Release), then write `.github/workflows/release.yml`.
+**Next agent:** any (the user decides): no open tasks; read what the user reports from live use (real YouTube/Spotify, Windows) and fix it. First release: after the user is happy, `git tag v0.1.0 && git push origin v0.1.0` (or ask the user).
+**In progress:** nothing
 
 ## State
 T1–T5 done. fmt/clippy/test pass on Rust 1.91 (54 tests + 5 ignored live tests); CI is green on Windows/Linux/macOS (repo is public, so Actions minutes are free); check CI status through the Actions API after pulling.
@@ -52,7 +52,7 @@ T1–T5 done. fmt/clippy/test pass on Rust 1.91 (54 tests + 5 ignored live tests
 - [x] T3 [3] Spotify metadata + YouTube Music matching
 - [x] T4 [4] tags and cover (lofty), lyrics (LRCLIB, Genius)
 - [x] T5 [4,1] UI: list left, editor right, update button, system theme, RU/EN switcher
-- [ ] T6 [3] packaging (CI is green again, see open questions) for the three platforms (release builds; `windows_subsystem` flag is already set)
+- [x] T6 [3] packaging (CI is green again, see open questions) for the three platforms (release builds; `windows_subsystem` flag is already set)
 - [x] T7 [1] quality selection: `Quality` {Best, Medium, Low} in ytdlp.rs, `Format::qualities()/fit()`, setting `quality`, list next to the format list. Opus: abr <=80 / <=60 streams; M4A: <=60; MP3: 320K/192K/128K (was V0); FLAC/WAV none. Selector strings checked with real yt-dlp on a faked format list.
 
 ## Notes between agents
@@ -77,6 +77,9 @@ T1–T5 done. fmt/clippy/test pass on Rust 1.91 (54 tests + 5 ignored live tests
 - T4 tags: several artists/genres are joined with ", "; ID3v2.3 for MP3/WAV; LRC text sits in USLT / LYRICS / ©lyr (checked with ffprobe for all 5 formats).
 - T4 not verified live: lrclib.net, genius.com (also the search JSON and page layout, taken from the LyricsGenius source), image downloads through ureq.
 
+- T6 release: `.github/workflows/release.yml` runs on a tag `v*` (builds on 3 OSes, then `gh release create --generate-notes` with the files) and on `workflow_dispatch` (artifacts only; the user's token cannot dispatch, so it was tested through a temporary push-trigger branch, since deleted). Assets: `YTM-Downloader-windows-x64.exe` (bare, built with `+crt-static`), `YTM-Downloader-linux-x64.tar.gz`, `YTM-Downloader-macos-arm64.tar.gz` (tar keeps the executable bit; the binary inside is `ytm-downloader`). User decisions: bare file where possible, else archive; Apple Silicon only; GitHub Release by tag.
+- T6 verified: all three release builds pass on CI and the artifacts exist (7.2 MB exe, 10.4 MB and 6.8 MB archives). Not verified: the `release` job (no tag was pushed, so no public release exists), the contents of the archives and exe (the sandbox cannot download artifacts), running the exe on a clean Windows, macOS Gatekeeper (binary is unsigned). Linux build uses `ubuntu-latest` (glibc 2.39): `ubuntu-22.04` runners are being retired (unsupported from 2027-04-17).
+
 ## Log
 - 2026-12-14 claude[2]: T1. Assumptions: `watch?v=..&list=..` parses as a track; `OLAK5uy_` playlist ids and `/browse/MPREb_` are albums (heuristic); Spotify ids only checked as alphanumeric. Default `Lang` is En until T5 asks the user. Theme left to iced default (T5 does system theme).
 - 2026-12-14 claude[1]: goal, agent rules, task plan.
@@ -87,3 +90,4 @@ T1–T5 done. fmt/clippy/test pass on Rust 1.91 (54 tests + 5 ignored live tests
 - 2026-12-14 claude[4]: T4 done. Assumptions: an existing file gets ` (2)` (user was told, no objection); LRCLIB timed lyrics only within 3 s of the track length, else plain.
 - 2026-12-14 claude[1]: took over T5 from claude[4] (out of tokens). Checked the UI under Xvfb with a fake yt-dlp, added format labels ("Opus (best)"), `windows_subsystem`, clearer update message, `scripts/`.
 - 2026-12-14 claude[1]: T7 done (user: quality where yt-dlp allows it). Top bar is now two rows: link + Add, then format, quality, language, updates, settings.
+- 2026-12-15 claude[3]: T6 done: release workflow for Windows/Linux/macOS (arm64), README download section. No tag pushed yet.
