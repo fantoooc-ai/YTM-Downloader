@@ -1,7 +1,7 @@
 # Handoff
 
-**Next agent:** any (the user decides): no open tasks; read what the user reports from live use (real YouTube/Spotify, Windows) and fix it. v0.1.0 is published (see Log); the next release is a new tag `v*` on `main`.
-**In progress:** nothing
+**Next agent:** claude[1] (T8, 3 steps; if cut off, continue from "In progress")
+**In progress:** T8 (user request; claude[4] ran out of tokens on it, nothing was pushed). Steps, push after each: (1) format and quality per track: `Item` gets its own, the top-bar lists mean "all tracks" (set the default and apply to every track not yet downloaded), the editor has the track\'s own lists; `Download` carries them. (2) settings location chooser: horizontal segmented slider System / Next to the program / Custom (typed path); a pointer file in the system config dir remembers a custom folder. (3) own theme "Aurora" (dark and light variant, follows the system) with translucent glass panels over a gradient, rounded gradient buttons, styled inputs/lists, in `src/ui/style.rs`; real window transparency is NOT used (broken on some GPUs/compositors). Step done so far: none.
 
 ## State
 T1–T5 done. fmt/clippy/test pass on Rust 1.91 (54 tests + 5 ignored live tests); CI is green on Windows/Linux/macOS (repo is public, so Actions minutes are free); check CI status through the Actions API after pulling.
