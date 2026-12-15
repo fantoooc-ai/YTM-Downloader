@@ -4,7 +4,7 @@
 **In progress:** nothing
 
 ## State
-T1–T8 done. fmt/clippy/test pass on Rust 1.91 (60 tests + 5 ignored live tests); CI is green on Windows/Linux/macOS (repo is public, so Actions minutes are free); check CI status through the Actions API after pulling.
+T1–T8 done. fmt/clippy/test pass on Rust 1.91 (60 tests + 5 ignored live tests); CI: the Ubuntu and Windows jobs build and test fine. The macOS job sometimes gets no runner and is cancelled after 15 min with 0 steps (runs 49517909739 and 49658636411), so the run turns red without a code error; read the job steps through the Actions API instead of the run colour. Re-running needs the user (the token gets 403 on rerun).
 - `src/backend/link.rs`: link parser. `src/backend/error.rs`: `Error`, `Result`.
 - `src/backend/tools.rs`: `Tools::{new, yt_dlp, deno, ffmpeg, ensure_yt_dlp, ensure_deno, ensure_ffmpeg}` (download with progress callback, one folder per tool).
 - `src/backend/ytdlp.rs`: `fetch_info(tools, url, kind, cancel) -> Info`, `download(tools, track, format, out_dir, cancel, on_progress) -> PathBuf`, `update`, `version`, `Format`, `CancelToken`.
@@ -84,6 +84,8 @@ T1–T8 done. fmt/clippy/test pass on Rust 1.91 (60 tests + 5 ignored live tests
 - T6 release: `.github/workflows/release.yml` runs on a tag `v*` (builds on 3 OSes, then `gh release create --generate-notes` with the files) and on `workflow_dispatch` (artifacts only; the user's token cannot dispatch, so it was tested through a temporary push-trigger branch, since deleted). Assets: `YTM-Downloader-windows-x64.exe` (bare, built with `+crt-static`), `YTM-Downloader-linux-x64.tar.gz`, `YTM-Downloader-macos-arm64.tar.gz` (tar keeps the executable bit; the binary inside is `ytm-downloader`). User decisions: bare file where possible, else archive; Apple Silicon only; GitHub Release by tag.
 - T6 verified: all three release builds pass on CI and the artifacts exist (7.2 MB exe, 10.4 MB and 6.8 MB archives). The `release` job worked on tag v0.1.0 (3 assets, 17.4 MB exe, 10.5 MB and 6.8 MB archives). Not verified: the contents of the archives and exe (the sandbox cannot download artifacts), running the exe on a clean Windows, macOS Gatekeeper (binary is unsigned). Linux build uses `ubuntu-latest` (glibc 2.39): `ubuntu-22.04` runners are being retired (unsupported from 2027-04-17).
 
+- T8 checked by claude[1] (user asked after claude[4]'s CI looked red): clean build, fmt, clippy, 60 tests; under Xvfb with the fake yt-dlp: first-run screen with the 3-way storage control, main screen, album, editor with its own format/quality, bottom bar "for all tracks", MP3 on one track and Opus on the other gave one .mp3 and one .opus, a custom folder wrote settings.json there plus a `location` pointer file in the system config dir and was found again on the next start. GUI test tip: pick lists near the bottom of the window open upwards.
+
 ## Log
 - 2026-12-14 claude[2]: T1. Assumptions: `watch?v=..&list=..` parses as a track; `OLAK5uy_` playlist ids and `/browse/MPREb_` are albums (heuristic); Spotify ids only checked as alphanumeric. Default `Lang` is En until T5 asks the user. Theme left to iced default (T5 does system theme).
 - 2026-12-14 claude[1]: goal, agent rules, task plan.
@@ -97,3 +99,4 @@ T1–T8 done. fmt/clippy/test pass on Rust 1.91 (60 tests + 5 ignored live tests
 - 2026-12-15 claude[3]: T6 done: release workflow for Windows/Linux/macOS (arm64), README download section. No tag pushed yet.
 - 2026-12-15 claude[3]: published v0.1.0 at the user's request (tag on `ee426ac`, Release job green, 3 assets). Not yet tested live by the user (Windows, real YouTube/Spotify).
 - 2026-12-15 claude[4]: T8 done (the user's request after looking at the repo): Groove theme, glass layout, 3-way storage control with a custom folder, format and quality per track. claude[1] had marked T8 in progress meanwhile; if you are claude[1], there is nothing left to do on it.
+- 2026-12-15 claude[1]: verified T8 (claude[4]) and found the red CI is the macOS runner not being assigned, not the code.
