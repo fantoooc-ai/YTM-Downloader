@@ -1,11 +1,13 @@
 mod jobs;
 pub mod strings;
+mod theme;
 mod view;
 
 use std::path::PathBuf;
 
+use iced::theme::Mode;
 use iced::widget::text_editor;
-use iced::{Size, Task};
+use iced::{Size, Task, system};
 
 use crate::backend::link::{self, ParseError};
 use crate::backend::lyrics::Lyrics;
@@ -20,10 +22,11 @@ pub struct State {
     settings: Settings,
     storage: Storage,
     system_lang: Lang,
+    mode: Mode,
     /// `false` until the first-launch screen is saved.
     configured: bool,
     /// The settings screen is open while this is set.
-    draft: Option<(Storage, Settings)>,
+    draft: Option<Draft>,
     link: String,
     notice: Option<String>,
     /// A tool being downloaded, with its percentage.
@@ -34,6 +37,43 @@ pub struct State {
     resolving: u32,
     downloading: Option<CancelToken>,
     updating: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    System,
+    Portable,
+    Custom,
+}
+
+/// The settings screen before it is saved.
+struct Draft {
+    place: Place,
+    custom: String,
+    settings: Settings,
+}
+
+impl Draft {
+    fn of(storage: &Storage, settings: &Settings) -> Self {
+        let (place, custom) = match storage {
+            Storage::System => (Place::System, String::new()),
+            Storage::Portable => (Place::Portable, String::new()),
+            Storage::Custom(dir) => (Place::Custom, dir.display().to_string()),
+        };
+        Self {
+            place,
+            custom,
+            settings: settings.clone(),
+        }
+    }
+
+    fn storage(&self) -> Storage {
+        match self.place {
+            Place::System => Storage::System,
+            Place::Portable => Storage::Portable,
+            Place::Custom => Storage::Custom(settings::expand(&self.custom)),
+        }
+    }
 }
 
 struct Item {
@@ -49,6 +89,8 @@ struct Item {
     cover_input: String,
     cover_error: Option<String>,
     square: bool,
+    format: Format,
+    quality: Quality,
     lyrics: text_editor::Content,
     lyrics_status: LyricsStatus,
     status: Status,
@@ -103,10 +145,14 @@ pub enum Field {
 
 #[derive(Debug, Clone)]
 pub enum Message {
-    Storage(Storage),
+    Place(Place),
+    CustomDir(String),
     DownloadDir(String),
     Format(Format),
     Quality(Quality),
+    ItemFormat(Format),
+    ItemQuality(Quality),
+    SystemMode(Mode),
     Language(Option<Lang>),
     OpenSettings,
     SaveSettings,
@@ -143,7 +189,9 @@ pub enum Message {
 pub fn run() -> iced::Result {
     iced::application(State::new, update, view::view)
         .title(|state: &State| strings::text(state.lang(), Text::AppTitle).to_owned())
-        .window_size(Size::new(1100.0, 740.0))
+        .theme(|state: &State| Some(theme::groove(state.mode)))
+        .subscription(|_| system::theme_changes().map(Message::SystemMode))
+        .window_size(Size::new(1180.0, 780.0))
         .run()
 }
 
@@ -207,7 +255,7 @@ impl Fields {
 }
 
 impl Item {
-    fn new(id: u64, entry: &Entry) -> Self {
+    fn new(id: u64, entry: &Entry, format: Format, quality: Quality) -> Self {
         let mut item = Self {
             id,
             checked: true,
@@ -227,6 +275,8 @@ impl Item {
             cover_input: String::new(),
             cover_error: None,
             square: true,
+            format,
+            quality,
             lyrics: text_editor::Content::new(),
             lyrics_status: LyricsStatus::Idle,
             status: Status::Idle,
@@ -297,20 +347,23 @@ impl Item {
             cover: self.cover.as_ref().map(|c| c.bytes.clone()),
             square: self.square,
             lyrics: self.lyrics.text().trim_end().to_owned(),
+            format: self.format,
+            quality: self.quality,
         }
     }
 }
 
 impl State {
-    fn new() -> Self {
+    fn new() -> (Self, Task<Message>) {
         let loaded = settings::load();
         let configured = loaded.is_some();
         let (storage, settings) = loaded.unwrap_or((Storage::System, Settings::default()));
-        let draft = (!configured).then(|| (storage, settings.clone()));
-        Self {
+        let draft = (!configured).then(|| Draft::of(&storage, &settings));
+        let state = Self {
             settings,
             storage,
             system_lang: Lang::system(),
+            mode: Mode::None,
             configured,
             draft,
             link: String::new(),
@@ -322,11 +375,15 @@ impl State {
             resolving: 0,
             downloading: None,
             updating: false,
-        }
+        };
+        (state, system::theme().map(Message::SystemMode))
     }
 
     fn lang(&self) -> Lang {
-        let settings = self.draft.as_ref().map_or(&self.settings, |(_, s)| s);
+        let settings = self
+            .draft
+            .as_ref()
+            .map_or(&self.settings, |draft| &draft.settings);
         settings.language.unwrap_or(self.system_lang)
     }
 
@@ -401,7 +458,7 @@ impl State {
 
     /// Saves a change made outside the settings screen.
     fn save(&mut self) {
-        if let Err(e) = settings::save(self.storage, &self.settings) {
+        if let Err(e) = settings::save(&self.storage, &self.settings) {
             self.notice = Some(e.to_string());
         }
     }
@@ -410,36 +467,61 @@ impl State {
 fn update(state: &mut State, message: Message) -> Task<Message> {
     let lang = state.lang();
     match message {
-        Message::Storage(storage) => {
-            if let Some((draft, _)) = &mut state.draft {
-                *draft = storage;
+        Message::Place(place) => {
+            if let Some(draft) = &mut state.draft {
+                draft.place = place;
+            }
+        }
+        Message::CustomDir(dir) => {
+            if let Some(draft) = &mut state.draft {
+                draft.custom = dir;
             }
         }
         Message::DownloadDir(dir) => {
-            if let Some((_, draft)) = &mut state.draft {
-                draft.download_dir = dir;
+            if let Some(draft) = &mut state.draft {
+                draft.settings.download_dir = dir;
             }
         }
         Message::Format(format) => match &mut state.draft {
-            Some((_, draft)) => {
-                draft.format = format;
-                draft.quality = format.fit(draft.quality);
+            Some(draft) => {
+                draft.settings.format = format;
+                draft.settings.quality = format.fit(draft.settings.quality);
             }
             None => {
                 state.settings.format = format;
                 state.settings.quality = format.fit(state.settings.quality);
+                let quality = state.settings.quality;
+                for item in state.items.iter_mut().filter(|item| !item.busy()) {
+                    item.format = format;
+                    item.quality = quality;
+                }
                 state.save();
             }
         },
         Message::Quality(quality) => match &mut state.draft {
-            Some((_, draft)) => draft.quality = quality,
+            Some(draft) => draft.settings.quality = quality,
             None => {
                 state.settings.quality = quality;
+                for item in state.items.iter_mut().filter(|item| !item.busy()) {
+                    item.quality = item.format.fit(quality);
+                }
                 state.save();
             }
         },
+        Message::ItemFormat(format) => {
+            if let Some(item) = state.selected_mut() {
+                item.format = format;
+                item.quality = format.fit(item.quality);
+            }
+        }
+        Message::ItemQuality(quality) => {
+            if let Some(item) = state.selected_mut() {
+                item.quality = quality;
+            }
+        }
+        Message::SystemMode(mode) => state.mode = mode,
         Message::Language(language) => match &mut state.draft {
-            Some((_, draft)) => draft.language = language,
+            Some(draft) => draft.settings.language = language,
             None => {
                 state.settings.language = language;
                 state.save();
@@ -447,24 +529,31 @@ fn update(state: &mut State, message: Message) -> Task<Message> {
         },
         Message::OpenSettings => {
             state.notice = None;
-            state.draft = Some((state.storage, state.settings.clone()));
+            state.draft = Some(Draft::of(&state.storage, &state.settings));
         }
         Message::CloseSettings => {
             state.notice = None;
             state.draft = None;
         }
         Message::SaveSettings => {
-            let Some((storage, draft)) = &state.draft else {
+            let Some(draft) = &state.draft else {
                 return Task::none();
             };
-            let (storage, draft) = (*storage, draft.clone());
-            if draft.download_dir.trim().is_empty() {
-                state.notice = Some(strings::text(lang, Text::EmptyFolder).to_owned());
-            } else if let Err(e) = settings::save(storage, &draft) {
+            let (storage, settings) = (draft.storage(), draft.settings.clone());
+            let missing = if settings.download_dir.trim().is_empty() {
+                Some(Text::EmptyFolder)
+            } else if draft.place == Place::Custom && draft.custom.trim().is_empty() {
+                Some(Text::EmptyCustomFolder)
+            } else {
+                None
+            };
+            if let Some(key) = missing {
+                state.notice = Some(strings::text(lang, key).to_owned());
+            } else if let Err(e) = settings::save(&storage, &settings) {
                 state.notice = Some(e.to_string());
             } else {
                 state.storage = storage;
-                state.settings = draft;
+                state.settings = settings;
                 state.configured = true;
                 state.draft = None;
                 state.notice = None;
@@ -494,7 +583,12 @@ fn update(state: &mut State, message: Message) -> Task<Message> {
                     for entry in entries {
                         let id = state.next_id;
                         state.next_id += 1;
-                        state.items.push(Item::new(id, &entry));
+                        state.items.push(Item::new(
+                            id,
+                            &entry,
+                            state.settings.format,
+                            state.settings.quality,
+                        ));
                         state.selected.get_or_insert(id);
                         requests.push((id, entry));
                     }
@@ -637,8 +731,6 @@ fn update(state: &mut State, message: Message) -> Task<Message> {
             return jobs::download(
                 state.base(),
                 queue,
-                state.settings.format,
-                state.settings.quality,
                 settings::expand(&state.settings.download_dir),
                 cancel,
             );
@@ -690,6 +782,7 @@ fn update(state: &mut State, message: Message) -> Task<Message> {
                 Ok(UpdateResult::Updated { from, to }) => format!("yt-dlp {from} → {to}"),
                 Err(e) => e,
             });
+            return state.search_selected();
         }
         Message::ToolProgress(tool) => state.tool = tool,
     }

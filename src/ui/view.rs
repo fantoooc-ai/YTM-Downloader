@@ -1,17 +1,17 @@
 use std::fmt;
 
 use iced::widget::{
-    button, checkbox, column, container, image, pick_list, radio, row, scrollable, space, text,
-    text_editor, text_input,
+    button, checkbox, column, container, image, pick_list, progress_bar, row, scrollable, space,
+    text, text_editor, text_input,
 };
 use iced::{Center, Element, Fill};
 
 use crate::backend::ytdlp::{Format, Quality};
-use crate::settings::Storage;
 
 use super::jobs::{Provider, Stage};
 use super::strings::{self, Lang, Text};
-use super::{Field, Item, LyricsStatus, Message, Spotify, State, Status};
+use super::theme;
+use super::{Draft, Field, Item, LyricsStatus, Message, Place, Spotify, State, Status};
 
 const FORMATS: [Format; 5] = [
     Format::Opus,
@@ -20,8 +20,7 @@ const FORMATS: [Format; 5] = [
     Format::Flac,
     Format::Wav,
 ];
-const LABEL_WIDTH: u32 = 130;
-const THUMB: u32 = 48;
+const THUMB: u32 = 52;
 const COVER: u32 = 220;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -99,52 +98,70 @@ impl fmt::Display for Hit {
     }
 }
 
-pub(super) fn view(state: &State) -> Element<'_, Message> {
-    let content = match &state.draft {
-        Some((storage, _)) => settings_screen(state, *storage),
-        None => column![
-            top_bar(state),
-            status_line(state),
-            row![list(state), editor(state)].spacing(12).height(Fill),
-            bottom_bar(state),
-        ]
-        .spacing(10)
-        .into(),
-    };
-    container(content).padding(12).into()
+// Small building blocks
+
+fn pick<'a, L>(
+    options: Vec<L>,
+    selected: L,
+    on_select: impl Fn(L) -> Message + 'a,
+) -> Element<'a, Message>
+where
+    L: Clone + PartialEq + fmt::Display + 'a,
+{
+    pick_list(options, Some(selected), on_select)
+        .padding([9, 12])
+        .style(theme::pick)
+        .menu_style(theme::menu)
+        .into()
 }
 
-fn language_list(state: &State, selected: Option<Lang>) -> Element<'_, Message> {
-    let ui = state.lang();
-    let options = [None, Some(Lang::En), Some(Lang::Ru)].map(|value| Language { value, ui });
-    pick_list(
-        options.to_vec(),
-        Some(Language {
-            value: selected,
-            ui,
-        }),
-        |language: Language| Message::Language(language.value),
-    )
-    .into()
+/// A caption above a control.
+fn field<'a>(label: &'a str, content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
+    column![text(label).size(12).style(theme::muted), content.into()]
+        .spacing(5)
+        .into()
 }
 
-fn format_list(state: &State, selected: Format) -> Element<'_, Message> {
-    let ui = state.lang();
-    let options = FORMATS.map(|format| FormatLabel { format, ui });
-    pick_list(
-        options.to_vec(),
-        Some(FormatLabel {
-            format: selected,
-            ui,
-        }),
-        |label: FormatLabel| Message::Format(label.format),
-    )
-    .into()
+fn input<'a>(value: &'a str, on_input: Option<fn(String) -> Message>) -> Element<'a, Message> {
+    text_input("", value)
+        .on_input_maybe(on_input)
+        .padding(10)
+        .style(theme::input)
+        .into()
+}
+
+fn card<'a>(content: impl Into<Element<'a, Message>>) -> container::Container<'a, Message> {
+    container(content).padding(16).style(theme::card)
+}
+
+fn pill<'a>(
+    label: &'a str,
+    style: fn(&iced::Theme, button::Status) -> button::Style,
+) -> button::Button<'a, Message> {
+    button(text(label).size(14)).padding([9, 18]).style(style)
+}
+
+// Pickers
+
+fn format_pick<'a>(
+    ui: Lang,
+    selected: Format,
+    on_select: fn(Format) -> Message,
+) -> Element<'a, Message> {
+    let label = |format| FormatLabel { format, ui };
+    let options = FORMATS.map(label).to_vec();
+    pick(options, label(selected), move |l: FormatLabel| {
+        on_select(l.format)
+    })
 }
 
 /// `None` for formats without quality levels.
-fn quality_list(state: &State, format: Format, selected: Quality) -> Option<Element<'_, Message>> {
-    let ui = state.lang();
+fn quality_pick<'a>(
+    ui: Lang,
+    format: Format,
+    selected: Quality,
+    on_select: fn(Quality) -> Message,
+) -> Option<Element<'a, Message>> {
     let label = |quality| QualityLabel {
         format,
         quality,
@@ -152,59 +169,111 @@ fn quality_list(state: &State, format: Format, selected: Quality) -> Option<Elem
     };
     let options: Vec<_> = format.qualities().iter().map(|&q| label(q)).collect();
     (!options.is_empty()).then(|| {
-        pick_list(options, Some(label(selected)), |label: QualityLabel| {
-            Message::Quality(label.quality)
+        pick(options, label(selected), move |l: QualityLabel| {
+            on_select(l.quality)
         })
-        .into()
     })
 }
 
-fn top_bar(state: &State) -> Element<'_, Message> {
+fn language_pick<'a>(ui: Lang, selected: Option<Lang>) -> Element<'a, Message> {
+    let label = |value| Language { value, ui };
+    let options = [None, Some(Lang::En), Some(Lang::Ru)].map(label).to_vec();
+    pick(options, label(selected), |l: Language| {
+        Message::Language(l.value)
+    })
+}
+
+// Screens
+
+pub(super) fn view(state: &State) -> Element<'_, Message> {
+    let body: Element<'_, Message> = match &state.draft {
+        Some(draft) => settings_screen(state, draft),
+        None => column![
+            header(state),
+            link_bar(state),
+            status_line(state),
+            row![list(state), editor(state)].spacing(16).height(Fill),
+            footer(state),
+        ]
+        .spacing(14)
+        .into(),
+    };
+    container(body)
+        .padding(20)
+        .width(Fill)
+        .height(Fill)
+        .style(theme::backdrop)
+        .into()
+}
+
+fn header(state: &State) -> Element<'_, Message> {
     let t = |key| strings::text(state.lang(), key);
-    let idle = !state.updating;
-    let settings = &state.settings;
-    let link = row![
+    let idle = !state.working() && !state.updating;
+    row![
+        container(text("♪").size(22))
+            .center_x(40)
+            .center_y(40)
+            .style(theme::badge),
+        text(t(Text::AppTitle)).size(24),
+        space().width(Fill),
+        language_pick(state.lang(), state.settings.language),
+        pill(t(Text::CheckUpdates), theme::glass)
+            .on_press_maybe(idle.then_some(Message::CheckUpdates)),
+        pill(t(Text::Settings), theme::glass).on_press_maybe(idle.then_some(Message::OpenSettings)),
+    ]
+    .spacing(10)
+    .align_y(Center)
+    .into()
+}
+
+fn link_bar(state: &State) -> Element<'_, Message> {
+    let t = |key| strings::text(state.lang(), key);
+    row![
         text_input(t(Text::LinkPlaceholder), &state.link)
             .on_input(Message::Link)
             .on_submit(Message::Add)
+            .size(16)
+            .padding(14)
+            .style(theme::input)
             .width(Fill),
-        button(text(t(Text::Add))).on_press_maybe(idle.then_some(Message::Add)),
+        button(text(t(Text::Add)).size(16))
+            .padding([13, 30])
+            .style(theme::primary)
+            .on_press_maybe((!state.updating).then_some(Message::Add)),
     ]
-    .spacing(8)
-    .align_y(Center);
-    let mut options = row![format_list(state, settings.format)];
-    if let Some(quality) = quality_list(state, settings.format, settings.quality) {
-        options = options.push(quality);
-    }
-    let options = options
-        .push(space().width(Fill))
-        .push(language_list(state, settings.language))
-        .push(
-            button(text(t(Text::CheckUpdates)))
-                .style(button::secondary)
-                .on_press_maybe((!state.working() && idle).then_some(Message::CheckUpdates)),
-        )
-        .push(
-            button(text(t(Text::Settings)))
-                .style(button::secondary)
-                .on_press_maybe((!state.working() && idle).then_some(Message::OpenSettings)),
-        )
-        .spacing(8)
-        .align_y(Center);
-    column![link, options].spacing(8).into()
+    .spacing(10)
+    .align_y(Center)
+    .into()
 }
 
 fn status_line(state: &State) -> Element<'_, Message> {
     let t = |key| strings::text(state.lang(), key);
-    let line = if let Some((name, percent)) = state.tool {
-        let percent = percent.map(|p| format!(" {p}%")).unwrap_or_default();
-        format!("{} {name}…{percent}", t(Text::Installing))
-    } else if state.resolving > 0 {
+    if let Some((name, percent)) = state.tool {
+        let label = percent.map(|p| format!(" {p}%")).unwrap_or_default();
+        let line = text(format!("{} {name}…{label}", t(Text::Installing)))
+            .size(13)
+            .style(theme::highlight);
+        return match percent {
+            Some(p) => column![
+                line,
+                progress_bar(0.0..=100.0, f32::from(p))
+                    .girth(4)
+                    .style(theme::bar)
+            ]
+            .spacing(4)
+            .into(),
+            None => line.into(),
+        };
+    }
+    let line = if state.resolving > 0 {
         t(Text::Resolving).to_owned()
     } else {
         state.notice.clone().unwrap_or_default()
     };
-    text(line).size(14).into()
+    if line.is_empty() {
+        return space().height(0).into();
+    }
+    text(line).size(13).style(theme::muted).into()
 }
 
 fn status_text(lang: Lang, item: &Item) -> String {
@@ -229,7 +298,7 @@ fn status_text(lang: Lang, item: &Item) -> String {
     }
 }
 
-fn thumbnail(item: &Item) -> Element<'_, Message> {
+fn cover_image(item: &Item, size: u32, radius: f32) -> Element<'_, Message> {
     match &item.cover {
         Some(cover) => {
             let handle = if item.square {
@@ -237,142 +306,202 @@ fn thumbnail(item: &Item) -> Element<'_, Message> {
             } else {
                 &cover.full
             };
-            image(handle.clone()).width(THUMB).height(THUMB).into()
+            image(handle.clone())
+                .width(size)
+                .height(size)
+                .border_radius(radius)
+                .into()
         }
-        None => container(text("♪"))
-            .center_x(THUMB)
-            .center_y(THUMB)
-            .style(container::rounded_box)
+        None => container(text("♪").size(size / 3))
+            .center_x(size)
+            .center_y(size)
+            .style(theme::placeholder)
             .into(),
     }
 }
 
-fn list(state: &State) -> Element<'_, Message> {
+fn list_row<'a>(state: &'a State, item: &'a Item) -> Element<'a, Message> {
     let lang = state.lang();
-    let rows = state.items.iter().map(|item| {
-        let id = item.id;
-        let label = column![
-            text(&item.fields.title).size(14),
-            text(&item.fields.artists).size(12),
-            text(status_text(lang, item)).size(12),
-        ];
-        let style = if state.selected == Some(id) {
-            button::secondary
-        } else {
-            button::text
-        };
-        row![
-            checkbox(item.checked).on_toggle(move |checked| Message::Check(id, checked)),
-            button(row![thumbnail(item), label].spacing(8).align_y(Center))
-                .style(style)
-                .width(Fill)
-                .on_press(Message::Select(id)),
-            button("×")
-                .style(button::text)
-                .on_press_maybe((!item.busy()).then_some(Message::Remove(id))),
-        ]
-        .spacing(4)
-        .align_y(Center)
-        .into()
-    });
-    let content: Element<'_, Message> = if state.items.is_empty() {
-        text(strings::text(lang, Text::EmptyList)).into()
-    } else {
-        column(rows).spacing(4).into()
+    let id = item.id;
+    let status = status_text(lang, item);
+    let status_style: fn(&iced::Theme) -> text::Style = match item.status {
+        Status::Done(_) => theme::success,
+        Status::Failed(_) => theme::danger_text,
+        Status::Queued | Status::Working(_) => theme::highlight,
+        Status::Idle => theme::muted,
     };
-    scrollable(content).width(380).height(Fill).into()
+    let mut info = column![
+        text(&item.fields.title).size(14),
+        text(&item.fields.artists).size(12).style(theme::muted),
+        text(status).size(12).style(status_style),
+    ]
+    .spacing(2)
+    .width(Fill);
+    if let Status::Working(Stage::Downloading(Some(percent))) = item.status {
+        info = info.push(
+            progress_bar(0.0..=100.0, f32::from(percent))
+                .girth(3)
+                .style(theme::bar),
+        );
+    }
+    let selected = state.selected == Some(id);
+    row![
+        checkbox(item.checked)
+            .style(theme::check)
+            .on_toggle(move |checked| Message::Check(id, checked)),
+        button(
+            row![cover_image(item, THUMB, 10.0), info]
+                .spacing(12)
+                .align_y(Center)
+        )
+        .padding(8)
+        .style(theme::row_item(selected))
+        .width(Fill)
+        .on_press(Message::Select(id)),
+        button(text("×").size(16))
+            .style(theme::ghost)
+            .padding([4, 9])
+            .on_press_maybe((!item.busy()).then_some(Message::Remove(id))),
+    ]
+    .spacing(6)
+    .align_y(Center)
+    .into()
 }
 
-fn labeled<'a>(label: &'a str, content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
-    row![text(label).width(LABEL_WIDTH), content.into()]
-        .spacing(8)
-        .align_y(Center)
+fn list(state: &State) -> Element<'_, Message> {
+    let content: Element<'_, Message> = if state.items.is_empty() {
+        container(
+            column![
+                text("♪").size(40).style(theme::muted),
+                text(strings::text(state.lang(), Text::EmptyList)).style(theme::muted),
+            ]
+            .spacing(6)
+            .align_x(Center),
+        )
+        .center_x(Fill)
+        .center_y(Fill)
         .into()
+    } else {
+        scrollable(column(state.items.iter().map(|item| list_row(state, item))).spacing(6))
+            .style(theme::scroll)
+            .width(Fill)
+            .into()
+    };
+    card(content).padding(10).width(400).height(Fill).into()
 }
 
 fn editor(state: &State) -> Element<'_, Message> {
     let Some(item) = state.selected() else {
-        return space().width(Fill).into();
+        return card(space()).width(Fill).height(Fill).into();
     };
     let lang = state.lang();
     let t = |key| strings::text(lang, key);
     let editable = !item.loading && !item.busy();
-
-    let input = |key, field: Field, value: &str| {
-        let input = text_input("", value)
-            .on_input_maybe(editable.then_some(move |v| Message::Edit(field, v)));
-        labeled(t(key), input)
-    };
-
-    let mut cover = column![].spacing(6);
-    if let Some(data) = &item.cover {
-        let handle = if item.square {
-            &data.square
-        } else {
-            &data.full
-        };
-        cover = cover.push(image(handle.clone()).width(COVER).height(COVER));
-    }
+    let mut cover = column![cover_image(item, COVER, 16.0)]
+        .spacing(8)
+        .width(COVER);
     cover = cover
         .push(
             checkbox(item.square)
                 .label(t(Text::SquareCover))
+                .size(18)
+                .text_size(13)
+                .style(theme::check)
                 .on_toggle_maybe(editable.then_some(Message::Square)),
         )
         .push(
-            row![
-                text_input(t(Text::CoverSource), &item.cover_input)
-                    .on_input_maybe(editable.then_some(Message::CoverInput))
-                    .on_submit_maybe(editable.then_some(Message::ApplyCover)),
-                button(text(t(Text::Apply)))
-                    .on_press_maybe(editable.then_some(Message::ApplyCover)),
-            ]
-            .spacing(8),
+            text_input(t(Text::CoverSource), &item.cover_input)
+                .on_input_maybe(editable.then_some(Message::CoverInput))
+                .on_submit_maybe(editable.then_some(Message::ApplyCover))
+                .size(13)
+                .padding(9)
+                .style(theme::input),
+        )
+        .push(
+            pill(t(Text::Apply), theme::glass)
+                .on_press_maybe(editable.then_some(Message::ApplyCover)),
         );
     if let Some(error) = &item.cover_error {
-        cover = cover.push(text(error).size(12).style(text::danger));
+        cover = cover.push(text(error).size(12).style(theme::danger_text));
     }
 
-    let mut content = column![
-        cover,
-        input(Text::Title, Field::Title, &item.fields.title),
-        input(Text::Artists, Field::Artists, &item.fields.artists),
-        input(Text::Album, Field::Album, &item.fields.album),
-        input(Text::Year, Field::Year, &item.fields.year),
-        input(Text::TrackNumber, Field::Number, &item.fields.number),
-        input(Text::Genre, Field::Genres, &item.fields.genres),
+    let fields = column![
+        edit(t(Text::Title), Field::Title, &item.fields.title, editable),
+        edit(
+            t(Text::Artists),
+            Field::Artists,
+            &item.fields.artists,
+            editable
+        ),
+        edit(t(Text::Album), Field::Album, &item.fields.album, editable),
+        row![
+            edit(t(Text::Year), Field::Year, &item.fields.year, editable),
+            edit(
+                t(Text::TrackNumber),
+                Field::Number,
+                &item.fields.number,
+                editable
+            ),
+            edit(t(Text::Genre), Field::Genres, &item.fields.genres, editable),
+        ]
+        .spacing(10),
     ]
-    .spacing(8);
+    .spacing(10)
+    .width(Fill);
 
+    let format: Element<'_, Message> = if editable {
+        format_pick(lang, item.format, Message::ItemFormat)
+    } else {
+        text(
+            FormatLabel {
+                format: item.format,
+                ui: lang,
+            }
+            .to_string(),
+        )
+        .into()
+    };
+    let quality: Option<Element<'_, Message>> = if editable {
+        quality_pick(lang, item.format, item.quality, Message::ItemQuality)
+    } else {
+        None
+    };
+    let mut sound = row![field(t(Text::Format), format)].spacing(10);
+    if let Some(quality) = quality {
+        sound = sound.push(field(t(Text::Quality), quality));
+    }
+
+    let mut content = column![row![cover, fields].spacing(20), sound].spacing(16);
     if let Some(spotify) = &item.spotify {
         content = content.push(matched(lang, spotify, editable));
     }
 
     let status = match &item.lyrics_status {
-        LyricsStatus::Idle => String::new(),
+        LyricsStatus::Idle | LyricsStatus::Found { synced: false } => String::new(),
         LyricsStatus::Searching => t(Text::Searching).to_owned(),
         LyricsStatus::Found { synced: true } => t(Text::Synced).to_owned(),
-        LyricsStatus::Found { synced: false } => String::new(),
         LyricsStatus::NotFound => t(Text::NotFound).to_owned(),
         LyricsStatus::Failed(error) => error.clone(),
     };
-    let search = (editable && item.lyrics_status != LyricsStatus::Searching)
-        .then_some([Provider::Lrclib, Provider::Genius]);
-    let [lrclib, genius] = match search {
-        Some(providers) => providers.map(|p| Some(Message::FetchLyrics(p))),
-        None => [None, None],
+    let search = editable && item.lyrics_status != LyricsStatus::Searching;
+    let source = |name: &'static str, provider| {
+        pill(name, theme::glass).on_press_maybe(search.then_some(Message::FetchLyrics(provider)))
     };
-    let mut lyrics = text_editor(&item.lyrics).height(220);
+    let mut lyrics = text_editor(&item.lyrics)
+        .height(200)
+        .padding(10)
+        .style(theme::editor);
     if editable {
         lyrics = lyrics.on_action(Message::LyricsAction);
     }
     content = content
         .push(
             row![
-                text(t(Text::Lyrics)).width(LABEL_WIDTH),
-                button("LRCLIB").on_press_maybe(lrclib),
-                button("Genius").on_press_maybe(genius),
-                text(status).size(12),
+                text(t(Text::Lyrics)).size(15),
+                space().width(Fill),
+                text(status).size(12).style(theme::muted),
+                source("LRCLIB", Provider::Lrclib),
+                source("Genius", Provider::Genius),
             ]
             .spacing(8)
             .align_y(Center),
@@ -380,132 +509,215 @@ fn editor(state: &State) -> Element<'_, Message> {
         .push(lyrics);
 
     // The padding keeps the scrollbar off the inputs.
-    scrollable(container(content).padding([0, 14]))
+    let scroll = scrollable(container(content).padding([0, 14]))
+        .style(theme::scroll)
+        .width(Fill);
+    card(scroll).width(Fill).height(Fill).into()
+}
+
+fn edit<'a>(
+    label: &'static str,
+    field: Field,
+    value: &'a str,
+    editable: bool,
+) -> Element<'a, Message> {
+    let on_input = editable.then_some(match field {
+        Field::Title => (|v| Message::Edit(Field::Title, v)) as fn(String) -> Message,
+        Field::Artists => |v| Message::Edit(Field::Artists, v),
+        Field::Album => |v| Message::Edit(Field::Album, v),
+        Field::Year => |v| Message::Edit(Field::Year, v),
+        Field::Number => |v| Message::Edit(Field::Number, v),
+        Field::Genres => |v| Message::Edit(Field::Genres, v),
+    });
+    field_of(label, value, on_input)
+}
+
+fn field_of<'a>(
+    label: &'a str,
+    value: &'a str,
+    on_input: Option<fn(String) -> Message>,
+) -> Element<'a, Message> {
+    container(field(label, input(value, on_input)))
         .width(Fill)
-        .height(Fill)
         .into()
 }
 
 fn matched<'a>(lang: Lang, spotify: &'a Spotify, editable: bool) -> Element<'a, Message> {
     let t = |key| strings::text(lang, key);
-    let idle = editable && !spotify.searching;
-    let again = button(text(t(Text::SearchAgain)))
-        .style(button::secondary)
-        .on_press_maybe(idle.then_some(Message::Search));
+    let again = pill(t(Text::SearchAgain), theme::glass)
+        .on_press_maybe((editable && !spotify.searching).then_some(Message::Search));
+    let title = text(t(Text::Match)).size(15);
 
-    if spotify.searching {
-        return labeled(t(Text::Match), text(t(Text::Searching)));
-    }
-    let Some(chosen) = spotify.candidates.get(spotify.chosen) else {
-        let error = spotify.error.as_deref().unwrap_or_default();
-        return labeled(t(Text::Match), row![text(error), again].spacing(8));
-    };
-
-    let hits: Vec<Hit> = spotify
-        .candidates
-        .iter()
-        .enumerate()
-        .map(|(index, hit)| {
-            let secs = hit.track.duration_secs.unwrap_or_default() as u64;
-            Hit {
-                index,
-                label: format!(
-                    "{:.0}% · {} - {} ({}:{:02})",
-                    hit.score * 100.0,
-                    hit.track.artists.join(", "),
-                    hit.track.title,
-                    secs / 60,
-                    secs % 60
-                ),
-            }
-        })
-        .collect();
-    let selected = hits.get(spotify.chosen).cloned();
-    let choose = pick_list(hits, selected, |hit: Hit| Message::Choose(hit.index)).width(Fill);
-    let link = &chosen.track.url;
-    column![
-        labeled(t(Text::Match), choose),
-        row![
-            text(link).size(12),
-            button(text(t(Text::CopyLink)))
-                .style(button::secondary)
-                .on_press(Message::CopyLink(link.clone())),
-            again,
+    let body: Element<'a, Message> = if spotify.searching {
+        text(t(Text::Searching)).style(theme::muted).into()
+    } else if let Some(chosen) = spotify.candidates.get(spotify.chosen) {
+        let hits: Vec<Hit> = spotify
+            .candidates
+            .iter()
+            .enumerate()
+            .map(|(index, hit)| {
+                let secs = hit.track.duration_secs.unwrap_or_default() as u64;
+                Hit {
+                    index,
+                    label: format!(
+                        "{:.0}% · {} - {} ({}:{:02})",
+                        hit.score * 100.0,
+                        hit.track.artists.join(", "),
+                        hit.track.title,
+                        secs / 60,
+                        secs % 60
+                    ),
+                }
+            })
+            .collect();
+        let selected = hits[spotify.chosen].clone();
+        let link = &chosen.track.url;
+        column![
+            pick(hits, selected, |hit: Hit| Message::Choose(hit.index)),
+            row![
+                text(link).size(12).style(theme::muted).width(Fill),
+                pill(t(Text::CopyLink), theme::glass).on_press(Message::CopyLink(link.clone())),
+                again,
+            ]
+            .spacing(8)
+            .align_y(Center),
         ]
         .spacing(8)
-        .align_y(Center),
-    ]
-    .spacing(6)
-    .into()
-}
-
-fn bottom_bar(state: &State) -> Element<'_, Message> {
-    let t = |key| strings::text(state.lang(), key);
-    let count = state.items.iter().filter(|item| item.checked).count();
-    let download = button(text(format!("{} ({count})", t(Text::Download))))
-        .on_press_maybe(state.can_download().then_some(Message::Download));
-    let mut bar = row![download].spacing(8).align_y(Center);
-    if state.downloading.is_some() {
-        bar = bar.push(
-            button(text(t(Text::Cancel)))
-                .style(button::danger)
-                .on_press(Message::Cancel),
-        );
-    }
-    bar.push(space().width(Fill))
-        .push(text(&state.settings.download_dir).size(12))
+        .into()
+    } else {
+        let error = spotify.error.as_deref().unwrap_or_default();
+        row![text(error).style(theme::danger_text).width(Fill), again]
+            .spacing(8)
+            .align_y(Center)
+            .into()
+    };
+    container(column![title, body].spacing(10))
+        .padding(14)
+        .width(Fill)
+        .style(theme::inset)
         .into()
 }
 
-fn settings_screen(state: &State, storage: Storage) -> Element<'_, Message> {
-    let Some((_, draft)) = &state.draft else {
-        return space().into();
+fn footer(state: &State) -> Element<'_, Message> {
+    let lang = state.lang();
+    let t = |key| strings::text(lang, key);
+    let settings = &state.settings;
+    let count = state.items.iter().filter(|item| item.checked).count();
+
+    let mut sound = row![format_pick(lang, settings.format, Message::Format)].spacing(8);
+    if let Some(quality) = quality_pick(lang, settings.format, settings.quality, Message::Quality) {
+        sound = sound.push(quality);
+    }
+    let mut bar = row![
+        field(t(Text::ForAll), sound),
+        space().width(Fill),
+        text(&settings.download_dir).size(12).style(theme::muted),
+    ]
+    .spacing(14)
+    .align_y(iced::Bottom);
+    if state.downloading.is_some() {
+        bar = bar.push(pill(t(Text::Cancel), theme::danger).on_press(Message::Cancel));
+    }
+    bar = bar.push(
+        button(text(format!("{} ({count})", t(Text::Download))).size(15))
+            .padding([11, 26])
+            .style(theme::primary)
+            .on_press_maybe(state.can_download().then_some(Message::Download)),
+    );
+    card(bar).padding([12, 16]).width(Fill).into()
+}
+
+fn settings_screen<'a>(state: &'a State, draft: &'a Draft) -> Element<'a, Message> {
+    let lang = state.lang();
+    let t = |key| strings::text(lang, key);
+    let folders = |storage: crate::settings::Storage| {
+        let mut dirs: Vec<_> = [storage.config_dir(), storage.data_dir()]
+            .into_iter()
+            .flatten()
+            .map(|dir| dir.display().to_string())
+            .collect();
+        dirs.dedup();
+        text(dirs.join("\n")).size(12).style(theme::muted)
     };
-    let t = |key| strings::text(state.lang(), key);
-    let folder = |storage: Storage| {
-        let dir = storage.data_dir().unwrap_or_default();
-        text(dir.display().to_string()).size(12)
+
+    let segment = |place: Place, label: &'static str| -> Element<'a, Message> {
+        button(text(label).size(14).width(Fill).center())
+            .padding([10, 14])
+            .width(Fill)
+            .style(theme::segment(draft.place == place))
+            .on_press(Message::Place(place))
+            .into()
     };
-    let mut buttons = row![button(text(t(Text::Save))).on_press(Message::SaveSettings)].spacing(8);
+    let slider = container(
+        row![
+            segment(Place::System, t(Text::StorageSystem)),
+            segment(Place::Portable, t(Text::StoragePortable)),
+            segment(Place::Custom, t(Text::StorageCustom)),
+        ]
+        .spacing(4),
+    )
+    .padding(4)
+    .style(theme::track);
+
+    let place: Element<'a, Message> = match draft.place {
+        Place::System => folders(crate::settings::Storage::System).into(),
+        Place::Portable => folders(crate::settings::Storage::Portable).into(),
+        Place::Custom => text_input(t(Text::CustomFolder), &draft.custom)
+            .on_input(Message::CustomDir)
+            .padding(10)
+            .style(theme::input)
+            .into(),
+    };
+
+    let settings = &draft.settings;
+    let mut sound = row![field(
+        t(Text::Format),
+        format_pick(lang, settings.format, Message::Format)
+    )]
+    .spacing(10);
+    if let Some(quality) = quality_pick(lang, settings.format, settings.quality, Message::Quality) {
+        sound = sound.push(field(t(Text::Quality), quality));
+    }
+
+    let mut buttons = row![
+        button(text(t(Text::Save)).size(15))
+            .padding([11, 28])
+            .style(theme::primary)
+            .on_press(Message::SaveSettings)
+    ]
+    .spacing(10);
     if state.configured {
         buttons = buttons.push(
-            button(text(t(Text::Cancel)))
-                .style(button::secondary)
+            button(text(t(Text::Cancel)).size(15))
+                .padding([11, 24])
+                .style(theme::glass)
                 .on_press(Message::CloseSettings),
         );
     }
-    let quality = match quality_list(state, draft.format, draft.quality) {
-        Some(list) => labeled(t(Text::Quality), list),
-        None => space().into(),
-    };
-    let content = column![
-        text(t(Text::Settings)).size(24),
-        text(t(Text::StorageLabel)),
-        radio(
-            t(Text::StorageSystem),
-            Storage::System,
-            Some(storage),
-            Message::Storage
-        ),
-        folder(Storage::System),
-        radio(
-            t(Text::StoragePortable),
-            Storage::Portable,
-            Some(storage),
-            Message::Storage
-        ),
-        folder(Storage::Portable),
-        labeled(
+
+    let form = column![
+        text(t(Text::Settings)).size(28),
+        field(t(Text::StorageLabel), column![slider, place].spacing(10)),
+        field(
             t(Text::DownloadFolder),
-            text_input("", &draft.download_dir).on_input(Message::DownloadDir),
+            text_input("", &settings.download_dir)
+                .on_input(Message::DownloadDir)
+                .padding(10)
+                .style(theme::input),
         ),
-        labeled(t(Text::Format), format_list(state, draft.format),),
-        quality,
-        labeled(t(Text::Language), language_list(state, draft.language)),
+        sound,
+        field(t(Text::Language), language_pick(lang, settings.language)),
         buttons,
-        text(state.notice.clone().unwrap_or_default()).style(text::danger),
+        text(state.notice.clone().unwrap_or_default()).style(theme::danger_text),
     ]
-    .spacing(12)
-    .max_width(720);
-    scrollable(content).width(Fill).height(Fill).into()
+    .spacing(18);
+    scrollable(
+        container(card(form).padding(28).max_width(760))
+            .center_x(Fill)
+            .padding([20, 0]),
+    )
+    .style(theme::scroll)
+    .width(Fill)
+    .height(Fill)
+    .into()
 }
