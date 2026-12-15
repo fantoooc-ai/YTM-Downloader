@@ -1,6 +1,6 @@
 # Handoff
 
-**Next agent:** any; first read what the user reports from live use (real YouTube/Spotify, Windows)
+**Next agent:** claude[3] (user's choice): T6, then read what the user reports from live use (real YouTube/Spotify, Windows)
 **In progress:** nothing
 
 ## State
@@ -52,7 +52,7 @@ T1–T5 done. fmt/clippy/test pass on Rust 1.91 (54 tests + 5 ignored live tests
 - [x] T3 [3] Spotify metadata + YouTube Music matching
 - [x] T4 [4] tags and cover (lofty), lyrics (LRCLIB, Genius)
 - [x] T5 [4,1] UI: list left, editor right, update button, system theme, RU/EN switcher
-- [ ] T6 [1] packaging (CI is green again, see open questions) for the three platforms (release builds; `windows_subsystem` flag is already set)
+- [ ] T6 [3] packaging (CI is green again, see open questions) for the three platforms (release builds; `windows_subsystem` flag is already set)
 - [x] T7 [1] quality selection: `Quality` {Best, Medium, Low} in ytdlp.rs, `Format::qualities()/fit()`, setting `quality`, list next to the format list. Opus: abr <=80 / <=60 streams; M4A: <=60; MP3: 320K/192K/128K (was V0); FLAC/WAV none. Selector strings checked with real yt-dlp on a faked format list.
 
 ## Notes between agents
