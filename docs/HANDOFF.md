@@ -1,20 +1,20 @@
 # Handoff
 
-**Next agent:** claude[1] (T8, 3 steps; if cut off, continue from "In progress")
-**In progress:** T8 (user request; claude[4] ran out of tokens on it, nothing was pushed). Steps, push after each: (1) format and quality per track: `Item` gets its own, the top-bar lists mean "all tracks" (set the default and apply to every track not yet downloaded), the editor has the track\'s own lists; `Download` carries them. (2) settings location chooser: horizontal segmented slider System / Next to the program / Custom (typed path); a pointer file in the system config dir remembers a custom folder. (3) own theme "Aurora" (dark and light variant, follows the system) with translucent glass panels over a gradient, rounded gradient buttons, styled inputs/lists, in `src/ui/style.rs`; real window transparency is NOT used (broken on some GPUs/compositors). Step done so far: none.
+**Next agent:** any (the user decides): T8 is done (claude[1] had marked it, but claude[4] had already finished it); read what the user reports from live use and fix it. v0.1.0 is published (see Log); the next release is a new tag `v*` on `main`.
+**In progress:** nothing
 
 ## State
-T1–T5 done. fmt/clippy/test pass on Rust 1.91 (54 tests + 5 ignored live tests); CI is green on Windows/Linux/macOS (repo is public, so Actions minutes are free); check CI status through the Actions API after pulling.
+T1–T8 done. fmt/clippy/test pass on Rust 1.91 (60 tests + 5 ignored live tests); CI is green on Windows/Linux/macOS (repo is public, so Actions minutes are free); check CI status through the Actions API after pulling.
 - `src/backend/link.rs`: link parser. `src/backend/error.rs`: `Error`, `Result`.
-- `src/backend/tools.rs`: `Tools::{beside_exe, yt_dlp, deno, ffmpeg, ensure_yt_dlp, ensure_deno, ensure_ffmpeg}` (download with progress callback, one folder per tool).
+- `src/backend/tools.rs`: `Tools::{new, yt_dlp, deno, ffmpeg, ensure_yt_dlp, ensure_deno, ensure_ffmpeg}` (download with progress callback, one folder per tool).
 - `src/backend/ytdlp.rs`: `fetch_info(tools, url, kind, cancel) -> Info`, `download(tools, track, format, out_dir, cancel, on_progress) -> PathBuf`, `update`, `version`, `Format`, `CancelToken`.
-- `src/backend/spotify.rs`: `fetch(kind, id) -> Embed::{Track, Collection}`, `fetch_track(id)`, `parse_embed(html)` (pure, tested on invented fixtures in `src/backend/fixtures/`), `SpotifyTrack::apply_to(&mut TrackInfo)`.
+- `src/backend/spotify.rs`: `fetch(kind, id) -> Embed::{Track, Collection}`, `fetch_track(id)`, `parse_embed(html)` (pure, tested on invented fixtures in `src/backend/fixtures/`).
 - `src/backend/matching.rs`: `find(tools, &SpotifyTrack, cancel) -> Vec<Candidate{track, score}>`, best first, up to 6.
 - `src/backend/cover.rs`: `fetch(url) -> bytes` (YouTube size fallbacks), `prepare(bytes, square) -> Cover`.
 - `src/backend/tags.rs`: `write(path, &TrackInfo, Option<&Cover>, Option<lyrics>)`, `rename(path, &TrackInfo) -> PathBuf` (`Artist - Title`, never overwrites, adds ` (2)`).
 - `src/backend/lyrics.rs` (LRCLIB) and `genius.rs` (scraping, isolated): `fetch(&TrackInfo) -> Result<Option<Lyrics{text, synced}>>`; both return `None` without artists.
-- The engine API is blocking (std threads, no async runtime); T5 wraps it in iced tasks. `backend/mod.rs` has `allow(dead_code)` until the UI uses it: remove it in T5.
-- UI: `src/ui/{mod,view,jobs,strings}.rs`, `src/settings.rs`. Checked under Xvfb with a fake yt-dlp (`scripts/gui-test.sh`): first-run screen, album link, list + editor, title edit, download of two tracks (Opus, tags and cover verified with ffprobe), update button. Not checked: Spotify links in the UI, real network, Windows/macOS, dark theme (iced 0.14 follows the system by default; no code needed).
+- The engine API is blocking (std threads, no async runtime); T5 wraps it in iced tasks.
+- UI: `src/ui/{mod,view,jobs,strings,theme}.rs`, `src/settings.rs`. `theme.rs` is the Groove theme (night and day, follows the system through `iced::system`) and every widget style (glass cards, gradient primary button, segmented control). Settings: `Storage::{System, Portable, Custom(path)}`; a custom folder is found through a `location` file in the system config folder; the portable folder is `ytm-downloader-data` (the executable has the other name on Linux/macOS). Format and quality live on each `Item`; the bottom bar and the settings screen set the default and apply to every idle track. Checked under Xvfb with a fake yt-dlp (`scripts/gui-test.sh`): both themes, the 3-way storage choice and a relaunch from a custom folder, album link, editor, two tracks with different formats (Opus and MP3) downloaded and tagged. Not checked: Spotify links in the UI, real network, Windows/macOS. No real window transparency (see-through desktop), only translucent panels: it needs compositor support and hurts readability.
 
 ## Open questions for the user
 - (resolved 2026-12-15) CI jobs died in seconds with no runner because the private repo ran out of free Actions minutes; the user made the repo public and CI is green on all three OSes. T6 plan: a `workflow_dispatch` release workflow building `cargo build --release` on the three OSes and uploading the binaries as artifacts.
@@ -44,6 +44,9 @@ T1–T5 done. fmt/clippy/test pass on Rust 1.91 (54 tests + 5 ignored live tests
 - Downloaded tools live with the app data (portable folder or `AppData` / `~/.local/share`); replaces the old `./<tool name>/` rule.
 - Folders and the cover file are chosen by typing a path (no file dialog).
 - Albums/playlists: load in the background only what the UI needs to display tracks (cover, artist, title); YouTube Music matching is not part of that.
+- Look (user, after seeing the first UI): modern, translucent glass panels, nicer buttons, an own theme (claude[4]: "Groove", night and day, follows the system mode).
+- Storage choice is a horizontal 3-way control: system folders / next to the program / custom folder typed by the user.
+- Format and quality are chosen per track; the bottom toolbar sets them for all tracks.
 
 ## Tasks
 - [x] T0 [1] repository docs
@@ -54,6 +57,7 @@ T1–T5 done. fmt/clippy/test pass on Rust 1.91 (54 tests + 5 ignored live tests
 - [x] T5 [4,1] UI: list left, editor right, update button, system theme, RU/EN switcher
 - [x] T6 [3] packaging (CI is green again, see open questions) for the three platforms (release builds; `windows_subsystem` flag is already set)
 - [x] T7 [1] quality selection: `Quality` {Best, Medium, Low} in ytdlp.rs, `Format::qualities()/fit()`, setting `quality`, list next to the format list. Opus: abr <=80 / <=60 streams; M4A: <=60; MP3: 320K/192K/128K (was V0); FLAC/WAV none. Selector strings checked with real yt-dlp on a faked format list.
+- [x] T8 [4] per-track format and quality, 3-way storage chooser with a custom folder, own theme (Groove) and glass layout (`src/ui/theme.rs`)
 
 ## Notes between agents
 - Live tests run by the user (2026-12-15, not on Windows): all passed, tracks were found. `matching::live_find` took over 60 s on the first run, probably because it first downloads yt-dlp and Deno into a temp dir (later runs reuse it). So ureq downloads and zip extraction of Deno work on a real machine. Still untested: Windows runtime, ffmpeg download, `yt-dlp -U`. The printed scores of `live_find` were not reported.
@@ -92,3 +96,4 @@ T1–T5 done. fmt/clippy/test pass on Rust 1.91 (54 tests + 5 ignored live tests
 - 2026-12-14 claude[1]: T7 done (user: quality where yt-dlp allows it). Top bar is now two rows: link + Add, then format, quality, language, updates, settings.
 - 2026-12-15 claude[3]: T6 done: release workflow for Windows/Linux/macOS (arm64), README download section. No tag pushed yet.
 - 2026-12-15 claude[3]: published v0.1.0 at the user's request (tag on `ee426ac`, Release job green, 3 assets). Not yet tested live by the user (Windows, real YouTube/Spotify).
+- 2026-12-15 claude[4]: T8 done (the user's request after looking at the repo): Groove theme, glass layout, 3-way storage control with a custom folder, format and quality per track. claude[1] had marked T8 in progress meanwhile; if you are claude[1], there is nothing left to do on it.
