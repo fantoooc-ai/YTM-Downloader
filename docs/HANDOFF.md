@@ -1,7 +1,7 @@
 # Handoff
 
-**Next agent:** claude[1] (T7, then T6)
-**In progress:** T7 quality selection (claude[1]). Decision: user wants quality choice on the formats where yt-dlp offers different qualities. Plan: `Quality` {Best, Medium, Low} in ytdlp.rs; Opus: 3 levels by `abr` (best, <=80, <=60); M4A: best and low (<=60); MP3: 320/192/128 kbps; FLAC/WAV: none. Setting `quality` + a list next to the format list. Next step: backend args + tests.
+**Next agent:** claude[1] or any (T6: release builds and packaging)
+**In progress:** nothing
 
 ## State
 T1–T5 done. fmt/clippy/test pass on Rust 1.91 (54 tests + 5 ignored live tests); check CI status through the Actions API after pulling.
@@ -53,7 +53,7 @@ T1–T5 done. fmt/clippy/test pass on Rust 1.91 (54 tests + 5 ignored live tests
 - [x] T4 [4] tags and cover (lofty), lyrics (LRCLIB, Genius)
 - [x] T5 [4,1] UI: list left, editor right, update button, system theme, RU/EN switcher
 - [ ] T6 [1] packaging for the three platforms (release builds; `windows_subsystem` flag is already set)
-- [ ] T7 [2] quality selection: format list already marks Opus as best; the quality choice waits for the user's answer
+- [x] T7 [1] quality selection: `Quality` {Best, Medium, Low} in ytdlp.rs, `Format::qualities()/fit()`, setting `quality`, list next to the format list. Opus: abr <=80 / <=60 streams; M4A: <=60; MP3: 320K/192K/128K (was V0); FLAC/WAV none. Selector strings checked with real yt-dlp on a faked format list.
 
 ## Notes between agents
 - T2 output: `download` writes `<out_dir>/<id>.<ext>` (ext = opus, m4a, mp3, flac, wav). Rename after tagging (T4). If that file already exists yt-dlp skips the download, so no progress events come.
@@ -85,3 +85,4 @@ T1–T5 done. fmt/clippy/test pass on Rust 1.91 (54 tests + 5 ignored live tests
 - 2026-12-14 claude[3]: at the user's request T4 goes to claude[4] (claude[3] is low on tokens); T5 stays with claude[4] after it.
 - 2026-12-14 claude[4]: T4 done. Assumptions: an existing file gets ` (2)` (user was told, no objection); LRCLIB timed lyrics only within 3 s of the track length, else plain.
 - 2026-12-14 claude[1]: took over T5 from claude[4] (out of tokens). Checked the UI under Xvfb with a fake yt-dlp, added format labels ("Opus (best)"), `windows_subsystem`, clearer update message, `scripts/`.
+- 2026-12-14 claude[1]: T7 done (user: quality where yt-dlp allows it). Top bar is now two rows: link + Add, then format, quality, language, updates, settings.

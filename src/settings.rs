@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::backend::ytdlp::Format;
+use crate::backend::ytdlp::{Format, Quality};
 use crate::ui::strings::Lang;
 
 const FILE: &str = "settings.json";
@@ -45,6 +45,7 @@ impl Storage {
 pub struct Settings {
     pub download_dir: String,
     pub format: Format,
+    pub quality: Quality,
     /// `None` follows the system.
     pub language: Option<Lang>,
 }
@@ -57,6 +58,7 @@ impl Default for Settings {
         Self {
             download_dir: music.join("YTM-Downloader").to_string_lossy().into_owned(),
             format: Format::Opus,
+            quality: Quality::Best,
             language: None,
         }
     }

@@ -11,7 +11,7 @@ use crate::backend::link::{self, ParseError};
 use crate::backend::lyrics::Lyrics;
 use crate::backend::matching::Candidate;
 use crate::backend::spotify::SpotifyTrack;
-use crate::backend::ytdlp::{CancelToken, Format, TrackInfo, UpdateResult};
+use crate::backend::ytdlp::{CancelToken, Format, Quality, TrackInfo, UpdateResult};
 use crate::settings::{self, Settings, Storage};
 use jobs::{CoverData, Entry, Loaded, Provider, Stage};
 use strings::{Lang, Text};
@@ -106,6 +106,7 @@ pub enum Message {
     Storage(Storage),
     DownloadDir(String),
     Format(Format),
+    Quality(Quality),
     Language(Option<Lang>),
     OpenSettings,
     SaveSettings,
@@ -420,9 +421,20 @@ fn update(state: &mut State, message: Message) -> Task<Message> {
             }
         }
         Message::Format(format) => match &mut state.draft {
-            Some((_, draft)) => draft.format = format,
+            Some((_, draft)) => {
+                draft.format = format;
+                draft.quality = format.fit(draft.quality);
+            }
             None => {
                 state.settings.format = format;
+                state.settings.quality = format.fit(state.settings.quality);
+                state.save();
+            }
+        },
+        Message::Quality(quality) => match &mut state.draft {
+            Some((_, draft)) => draft.quality = quality,
+            None => {
+                state.settings.quality = quality;
                 state.save();
             }
         },
@@ -626,6 +638,7 @@ fn update(state: &mut State, message: Message) -> Task<Message> {
                 state.base(),
                 queue,
                 state.settings.format,
+                state.settings.quality,
                 settings::expand(&state.settings.download_dir),
                 cancel,
             );

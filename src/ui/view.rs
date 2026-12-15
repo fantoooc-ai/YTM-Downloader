@@ -6,7 +6,7 @@ use iced::widget::{
 };
 use iced::{Center, Element, Fill};
 
-use crate::backend::ytdlp::Format;
+use crate::backend::ytdlp::{Format, Quality};
 use crate::settings::Storage;
 
 use super::jobs::{Provider, Stage};
@@ -54,6 +54,35 @@ impl fmt::Display for FormatLabel {
             Format::Mp3 => f.write_str("MP3"),
             Format::Flac => f.write_str("FLAC"),
             Format::Wav => f.write_str("WAV"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct QualityLabel {
+    format: Format,
+    quality: Quality,
+    ui: Lang,
+}
+
+impl fmt::Display for QualityLabel {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let t = |key| strings::text(self.ui, key);
+        let kbps = t(Text::Kbps);
+        let level = t(match self.quality {
+            Quality::Best => Text::BestQuality,
+            Quality::Medium => Text::MediumQuality,
+            Quality::Low => Text::LowQuality,
+        });
+        // The bitrates of the streams YouTube serves without an account.
+        match (self.format, self.quality) {
+            (Format::Mp3, Quality::Best) => write!(f, "320 {kbps}"),
+            (Format::Mp3, Quality::Medium) => write!(f, "192 {kbps}"),
+            (Format::Mp3, Quality::Low) => write!(f, "128 {kbps}"),
+            (Format::Opus, Quality::Medium) => write!(f, "{level} (~70 {kbps})"),
+            (Format::Opus, Quality::Low) => write!(f, "{level} (~50 {kbps})"),
+            (Format::M4a, Quality::Low) => write!(f, "{level} (~48 {kbps})"),
+            _ => f.write_str(level),
         }
     }
 }
@@ -113,27 +142,56 @@ fn format_list(state: &State, selected: Format) -> Element<'_, Message> {
     .into()
 }
 
+/// `None` for formats without quality levels.
+fn quality_list(state: &State, format: Format, selected: Quality) -> Option<Element<'_, Message>> {
+    let ui = state.lang();
+    let label = |quality| QualityLabel {
+        format,
+        quality,
+        ui,
+    };
+    let options: Vec<_> = format.qualities().iter().map(|&q| label(q)).collect();
+    (!options.is_empty()).then(|| {
+        pick_list(options, Some(label(selected)), |label: QualityLabel| {
+            Message::Quality(label.quality)
+        })
+        .into()
+    })
+}
+
 fn top_bar(state: &State) -> Element<'_, Message> {
     let t = |key| strings::text(state.lang(), key);
     let idle = !state.updating;
-    row![
+    let settings = &state.settings;
+    let link = row![
         text_input(t(Text::LinkPlaceholder), &state.link)
             .on_input(Message::Link)
             .on_submit(Message::Add)
             .width(Fill),
         button(text(t(Text::Add))).on_press_maybe(idle.then_some(Message::Add)),
-        format_list(state, state.settings.format),
-        language_list(state, state.settings.language),
-        button(text(t(Text::CheckUpdates)))
-            .style(button::secondary)
-            .on_press_maybe((!state.working() && idle).then_some(Message::CheckUpdates)),
-        button(text(t(Text::Settings)))
-            .style(button::secondary)
-            .on_press_maybe((!state.working() && idle).then_some(Message::OpenSettings)),
     ]
     .spacing(8)
-    .align_y(Center)
-    .into()
+    .align_y(Center);
+    let mut options = row![format_list(state, settings.format)];
+    if let Some(quality) = quality_list(state, settings.format, settings.quality) {
+        options = options.push(quality);
+    }
+    let options = options
+        .push(space().width(Fill))
+        .push(language_list(state, settings.language))
+        .push(
+            button(text(t(Text::CheckUpdates)))
+                .style(button::secondary)
+                .on_press_maybe((!state.working() && idle).then_some(Message::CheckUpdates)),
+        )
+        .push(
+            button(text(t(Text::Settings)))
+                .style(button::secondary)
+                .on_press_maybe((!state.working() && idle).then_some(Message::OpenSettings)),
+        )
+        .spacing(8)
+        .align_y(Center);
+    column![link, options].spacing(8).into()
 }
 
 fn status_line(state: &State) -> Element<'_, Message> {
@@ -416,6 +474,10 @@ fn settings_screen(state: &State, storage: Storage) -> Element<'_, Message> {
                 .on_press(Message::CloseSettings),
         );
     }
+    let quality = match quality_list(state, draft.format, draft.quality) {
+        Some(list) => labeled(t(Text::Quality), list),
+        None => space().into(),
+    };
     let content = column![
         text(t(Text::Settings)).size(24),
         text(t(Text::StorageLabel)),
@@ -438,6 +500,7 @@ fn settings_screen(state: &State, storage: Storage) -> Element<'_, Message> {
             text_input("", &draft.download_dir).on_input(Message::DownloadDir),
         ),
         labeled(t(Text::Format), format_list(state, draft.format),),
+        quality,
         labeled(t(Text::Language), language_list(state, draft.language)),
         buttons,
         text(state.notice.clone().unwrap_or_default()).style(text::danger),

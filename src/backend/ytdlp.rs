@@ -27,7 +27,35 @@ pub enum Format {
     Wav,
 }
 
+/// How much size to give up for the sound; the levels below depend on the format.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Quality {
+    #[default]
+    Best,
+    Medium,
+    Low,
+}
+
 impl Format {
+    /// What yt-dlp can deliver: Opus and M4A pick one of the smaller streams
+    /// YouTube has, MP3 sets the encoder bitrate. FLAC and WAV have no levels.
+    pub fn qualities(self) -> &'static [Quality] {
+        match self {
+            Format::Opus | Format::Mp3 => &[Quality::Best, Quality::Medium, Quality::Low],
+            Format::M4a => &[Quality::Best, Quality::Low],
+            Format::Flac | Format::Wav => &[],
+        }
+    }
+
+    /// `quality` if this format offers it, else the best.
+    pub fn fit(self, quality: Quality) -> Quality {
+        if self.qualities().contains(&quality) {
+            quality
+        } else {
+            Quality::Best
+        }
+    }
+
     pub fn extension(self) -> &'static str {
         match self {
             Format::Opus => "opus",
@@ -185,6 +213,7 @@ pub fn download(
     tools: &Tools,
     track: &TrackInfo,
     format: Format,
+    quality: Quality,
     out_dir: &Path,
     cancel: &CancelToken,
     mut on_progress: impl FnMut(Progress),
@@ -194,7 +223,7 @@ pub fn download(
         return Err(Error::Tool("ffmpeg and ffprobe not found".to_owned()));
     }
     let mut cmd = command(tools);
-    cmd.args(download_args(format, out_dir, &ffmpeg));
+    cmd.args(download_args(format, quality, out_dir, &ffmpeg));
     cmd.args(js_runtime_args(tools));
     cmd.arg(&track.url);
     run(cmd, cancel, |line| {
@@ -253,7 +282,31 @@ fn js_runtime_args(tools: &Tools) -> Vec<OsString> {
     }
 }
 
-fn download_args(format: Format, out_dir: &Path, ffmpeg: &Ffmpeg) -> Vec<OsString> {
+/// A stream with no match for the wanted bitrate falls back to the best one of
+/// the same codec.
+fn selector(format: Format, quality: Quality) -> &'static str {
+    match (format, quality) {
+        (Format::Opus, Quality::Best) => "bestaudio[acodec=opus]/bestaudio/best",
+        (Format::Opus, Quality::Medium) => {
+            "bestaudio[acodec=opus][abr<=80]/bestaudio[acodec=opus]/bestaudio/best"
+        }
+        (Format::Opus, Quality::Low) => {
+            "bestaudio[acodec=opus][abr<=60]/bestaudio[acodec=opus][abr<=80]/bestaudio[acodec=opus]/bestaudio/best"
+        }
+        (Format::M4a, Quality::Low) => {
+            "bestaudio[acodec^=mp4a][abr<=60]/bestaudio[acodec^=mp4a]/bestaudio/best"
+        }
+        (Format::M4a, _) => "bestaudio[acodec^=mp4a]/bestaudio/best",
+        (Format::Mp3 | Format::Flac | Format::Wav, _) => "bestaudio/best",
+    }
+}
+
+fn download_args(
+    format: Format,
+    quality: Quality,
+    out_dir: &Path,
+    ffmpeg: &Ffmpeg,
+) -> Vec<OsString> {
     let mut args: Vec<OsString> = Vec::new();
     let mut push = |parts: &[&str]| args.extend(parts.iter().map(OsString::from));
     // `bestaudio[acodec=..]` keeps the original stream, so extraction is a
@@ -267,11 +320,16 @@ fn download_args(format: Format, out_dir: &Path, ffmpeg: &Ffmpeg) -> Vec<OsStrin
         PROGRESS_TEMPLATE,
     ]);
     push(&["-x", "--audio-format", format.extension()]);
-    match format {
-        Format::Opus => push(&["-f", "bestaudio[acodec=opus]/bestaudio/best"]),
-        Format::M4a => push(&["-f", "bestaudio[acodec^=mp4a]/bestaudio/best"]),
-        Format::Mp3 => push(&["-f", "bestaudio/best", "--audio-quality", "0"]),
-        Format::Flac | Format::Wav => push(&["-f", "bestaudio/best"]),
+    push(&["-f", selector(format, quality)]);
+    if format == Format::Mp3 {
+        push(&[
+            "--audio-quality",
+            match quality {
+                Quality::Best => "320K",
+                Quality::Medium => "192K",
+                Quality::Low => "128K",
+            },
+        ]);
     }
     push(&["-o", "%(id)s.%(ext)s"]);
     args.extend(["-P".into(), out_dir.into()]);
@@ -376,7 +434,11 @@ mod tests {
     use super::*;
 
     fn args_of(format: Format, ffmpeg: &Ffmpeg) -> Vec<String> {
-        download_args(format, Path::new("/music"), ffmpeg)
+        quality_args(format, Quality::Best, ffmpeg)
+    }
+
+    fn quality_args(format: Format, quality: Quality, ffmpeg: &Ffmpeg) -> Vec<String> {
+        download_args(format, quality, Path::new("/music"), ffmpeg)
             .iter()
             .map(|a| a.to_string_lossy().into_owned())
             .collect()
@@ -411,11 +473,47 @@ mod tests {
         assert!(has_pair(&m4a, "--audio-format", "m4a"));
         let mp3 = args_of(Format::Mp3, &Ffmpeg::System);
         assert!(has_pair(&mp3, "--audio-format", "mp3"));
-        assert!(has_pair(&mp3, "--audio-quality", "0"));
+        assert!(has_pair(&mp3, "--audio-quality", "320K"));
         let flac = args_of(Format::Flac, &Ffmpeg::System);
         assert!(has_pair(&flac, "--audio-format", "flac"));
         let wav = args_of(Format::Wav, &Ffmpeg::System);
         assert!(has_pair(&wav, "--audio-format", "wav"));
+    }
+
+    #[test]
+    fn lower_qualities_pick_smaller_streams() {
+        let opus = quality_args(Format::Opus, Quality::Medium, &Ffmpeg::System);
+        assert!(has_pair(
+            &opus,
+            "-f",
+            selector(Format::Opus, Quality::Medium)
+        ));
+        assert!(
+            selector(Format::Opus, Quality::Medium).starts_with("bestaudio[acodec=opus][abr<=80]")
+        );
+        assert!(
+            selector(Format::Opus, Quality::Low).starts_with("bestaudio[acodec=opus][abr<=60]")
+        );
+        assert!(
+            selector(Format::M4a, Quality::Low).starts_with("bestaudio[acodec^=mp4a][abr<=60]")
+        );
+        // Levels a format does not offer act as the best.
+        assert_eq!(
+            selector(Format::M4a, Quality::Medium),
+            selector(Format::M4a, Quality::Best)
+        );
+        let mp3 = |quality| quality_args(Format::Mp3, quality, &Ffmpeg::System);
+        assert!(has_pair(&mp3(Quality::Medium), "--audio-quality", "192K"));
+        assert!(has_pair(&mp3(Quality::Low), "--audio-quality", "128K"));
+        let flac = quality_args(Format::Flac, Quality::Low, &Ffmpeg::System);
+        assert!(!flac.contains(&"--audio-quality".to_owned()));
+    }
+
+    #[test]
+    fn fit_keeps_only_offered_qualities() {
+        assert_eq!(Format::Opus.fit(Quality::Low), Quality::Low);
+        assert_eq!(Format::M4a.fit(Quality::Medium), Quality::Best);
+        assert_eq!(Format::Wav.fit(Quality::Low), Quality::Best);
     }
 
     #[test]
