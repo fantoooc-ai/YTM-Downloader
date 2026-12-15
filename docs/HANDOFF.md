@@ -1,6 +1,6 @@
 # Handoff
 
-**Next agent:** claude[1] or any (T6: release builds and packaging)
+**Next agent:** any; first read what the user reports from live use (real YouTube/Spotify, Windows)
 **In progress:** nothing
 
 ## State
@@ -17,7 +17,7 @@ T1–T5 done. fmt/clippy/test pass on Rust 1.91 (54 tests + 5 ignored live tests
 - UI: `src/ui/{mod,view,jobs,strings}.rs`, `src/settings.rs`. Checked under Xvfb with a fake yt-dlp (`scripts/gui-test.sh`): first-run screen, album link, list + editor, title edit, download of two tracks (Opus, tags and cover verified with ffprobe), update button. Not checked: Spotify links in the UI, real network, Windows/macOS, dark theme (iced 0.14 follows the system by default; no code needed).
 
 ## Open questions for the user
-- CI runs on the last two commits ended with 0 steps and no runner (not a code error; the API hides the reason). The user should open https://github.com/fantoooc-ai/YTM-Downloader/actions and read the message (billing or Actions settings). Until fixed, verify on Linux locally.
+- CI runs on the last two commits ended with 0 steps and no runner (not a code error; the API hides the reason). The user should open https://github.com/fantoooc-ai/YTM-Downloader/actions and read the message (billing or Actions settings). Until fixed, verify on Linux locally. T6 plan once CI runs: a `workflow_dispatch` release workflow building `cargo build --release` on the three OSes and uploading the binaries as artifacts.
 - Live test by the user on their machine: `cargo test -- --ignored` (downloads yt-dlp and runs it; also `lyrics::tests::live_fetch`, `genius::tests::live_fetch`, `spotify::tests::live_fetch` and `matching::tests::live_find`: read the printed scores of `live_find` with `-- --ignored --nocapture` and tell the next agent if the best candidate is wrong), then a real YouTube Music link once the UI can download.
 
 ## Decisions
@@ -52,7 +52,7 @@ T1–T5 done. fmt/clippy/test pass on Rust 1.91 (54 tests + 5 ignored live tests
 - [x] T3 [3] Spotify metadata + YouTube Music matching
 - [x] T4 [4] tags and cover (lofty), lyrics (LRCLIB, Genius)
 - [x] T5 [4,1] UI: list left, editor right, update button, system theme, RU/EN switcher
-- [ ] T6 [1] packaging for the three platforms (release builds; `windows_subsystem` flag is already set)
+- [ ] T6 [1] BLOCKED on CI (see open questions): packaging for the three platforms (release builds; `windows_subsystem` flag is already set)
 - [x] T7 [1] quality selection: `Quality` {Best, Medium, Low} in ytdlp.rs, `Format::qualities()/fit()`, setting `quality`, list next to the format list. Opus: abr <=80 / <=60 streams; M4A: <=60; MP3: 320K/192K/128K (was V0); FLAC/WAV none. Selector strings checked with real yt-dlp on a faked format list.
 
 ## Notes between agents
