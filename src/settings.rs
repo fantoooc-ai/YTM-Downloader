@@ -2,7 +2,7 @@
 
 use std::fs;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -10,32 +10,37 @@ use crate::backend::ytdlp::{Format, Quality};
 use crate::ui::strings::Lang;
 
 const FILE: &str = "settings.json";
+/// In the system folder: the path of a custom folder, if one was chosen.
+const LOCATION: &str = "location";
 const APP_DIR: &str = "ytm-downloader";
 /// Not `ytm-downloader`: on Linux and macOS the executable has that name.
 const PORTABLE_DIR: &str = "ytm-downloader-data";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Storage {
     /// The folders the OS has for settings and application data.
     System,
     /// Everything in one folder next to the executable.
     Portable,
+    /// Everything in a folder the user chose.
+    Custom(PathBuf),
 }
 
 impl Storage {
     /// Where `settings.json` lives.
-    pub fn config_dir(self) -> Option<PathBuf> {
+    pub fn config_dir(&self) -> Option<PathBuf> {
         match self {
             Storage::System => dirs::config_dir().map(|dir| dir.join(APP_DIR)),
             Storage::Portable => exe_dir().map(|dir| dir.join(PORTABLE_DIR)),
+            Storage::Custom(dir) => Some(dir.clone()),
         }
     }
 
     /// Where the downloaded tools live.
-    pub fn data_dir(self) -> Option<PathBuf> {
+    pub fn data_dir(&self) -> Option<PathBuf> {
         match self {
             Storage::System => dirs::data_local_dir().map(|dir| dir.join(APP_DIR)),
-            Storage::Portable => self.config_dir(),
+            _ => self.config_dir(),
         }
     }
 }
@@ -81,28 +86,58 @@ pub fn expand(path: &str) -> PathBuf {
     exe_dir().unwrap_or_default().join(path)
 }
 
-/// `None` on the first launch. A portable install wins over a system one.
+fn read(dir: &Path) -> Option<Settings> {
+    serde_json::from_str(&fs::read_to_string(dir.join(FILE)).ok()?).ok()
+}
+
+fn write(dir: &Path, settings: &Settings) -> io::Result<()> {
+    fs::create_dir_all(dir)?;
+    fs::write(dir.join(FILE), serde_json::to_string_pretty(settings)?)
+}
+
+fn remove(file: PathBuf) -> io::Result<()> {
+    match fs::remove_file(file) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
+/// `None` on the first launch. A portable install wins, then a custom folder
+/// (found through a pointer file in the system folder), then the system one.
 pub fn load() -> Option<(Storage, Settings)> {
-    [Storage::Portable, Storage::System]
+    let pointer = Storage::System.config_dir()?.join(LOCATION);
+    let custom = fs::read_to_string(pointer)
+        .ok()
+        .map(|path| path.trim().to_owned())
+        .filter(|path| !path.is_empty())
+        .map(|path| Storage::Custom(PathBuf::from(path)));
+    [Some(Storage::Portable), custom, Some(Storage::System)]
         .into_iter()
+        .flatten()
         .find_map(|storage| {
-            let json = fs::read_to_string(storage.config_dir()?.join(FILE)).ok()?;
-            Some((storage, serde_json::from_str(&json).ok()?))
+            let settings = read(&storage.config_dir()?)?;
+            Some((storage, settings))
         })
 }
 
-pub fn save(storage: Storage, settings: &Settings) -> io::Result<()> {
+pub fn save(storage: &Storage, settings: &Settings) -> io::Result<()> {
     let no_folder = || io::Error::new(io::ErrorKind::NotFound, "no folder for settings");
-    let dir = storage.config_dir().ok_or_else(no_folder)?;
-    fs::create_dir_all(&dir)?;
-    fs::write(dir.join(FILE), serde_json::to_string_pretty(settings)?)?;
+    write(&storage.config_dir().ok_or_else(no_folder)?, settings)?;
+    if let Some(system) = Storage::System.config_dir() {
+        match storage {
+            Storage::Custom(dir) => {
+                fs::create_dir_all(&system)?;
+                fs::write(system.join(LOCATION), dir.to_string_lossy().as_bytes())?;
+            }
+            Storage::System => remove(system.join(LOCATION))?,
+            Storage::Portable => {}
+        }
+    }
     // A leftover portable file would win on the next start.
-    if storage == Storage::System
+    if *storage != Storage::Portable
         && let Some(portable) = Storage::Portable.config_dir()
-        && let Err(e) = fs::remove_file(portable.join(FILE))
-        && e.kind() != io::ErrorKind::NotFound
     {
-        return Err(e);
+        remove(portable.join(FILE))?;
     }
     Ok(())
 }
@@ -117,6 +152,21 @@ mod tests {
         assert_eq!(settings.format, Format::Mp3);
         assert_eq!(settings.download_dir, Settings::default().download_dir);
         assert_eq!(settings.language, None);
+    }
+
+    #[test]
+    fn settings_round_trip_through_a_folder() {
+        let dir =
+            std::env::temp_dir().join(format!("ytm-downloader-settings-{}", std::process::id()));
+        let settings = Settings {
+            format: Format::Flac,
+            language: Some(Lang::Ru),
+            ..Settings::default()
+        };
+        write(&dir, &settings).unwrap();
+        assert_eq!(read(&dir), Some(settings));
+        assert_eq!(read(&dir.join("nothing")), None);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

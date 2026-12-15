@@ -21,7 +21,8 @@ use crate::settings;
 
 use super::Message;
 
-const PREVIEW_SIZE: u32 = 480;
+/// Matches the editor's preview; long playlists keep two of these per track.
+const PREVIEW_SIZE: u32 = 240;
 /// Tracks of a collection looked up at the same time.
 const LOADERS: usize = 3;
 /// Tool downloads write the same files, so only one job does that at a time.
@@ -76,6 +77,8 @@ pub struct Download {
     pub cover: Option<Arc<Vec<u8>>>,
     pub square: bool,
     pub lyrics: String,
+    pub format: Format,
+    pub quality: Quality,
 }
 
 type Sender = UnboundedSender<Message>;
@@ -201,8 +204,7 @@ fn load_cover(source: &str) -> Result<CoverData> {
         std::fs::read(settings::expand(source))?
     };
     let image = image::load_from_memory(&bytes)
-        .map_err(|e| Error::Tool(format!("cannot use the cover image: {e}")))?
-        .thumbnail(PREVIEW_SIZE, PREVIEW_SIZE);
+        .map_err(|e| Error::Tool(format!("cannot use the cover image: {e}")))?;
     let side = image.width().min(image.height());
     let square = image.crop_imm(
         (image.width() - side) / 2,
@@ -216,8 +218,8 @@ fn load_cover(source: &str) -> Result<CoverData> {
     };
     Ok(CoverData {
         bytes: Arc::new(bytes),
-        square: handle(square),
-        full: handle(image),
+        square: handle(square.thumbnail(PREVIEW_SIZE, PREVIEW_SIZE)),
+        full: handle(image.thumbnail(PREVIEW_SIZE, PREVIEW_SIZE)),
     })
 }
 
@@ -331,8 +333,6 @@ fn merge(track: &mut TrackInfo, found: &TrackInfo) {
 fn download_one(
     tools: &Tools,
     mut request: Download,
-    format: Format,
-    quality: Quality,
     out_dir: &Path,
     cancel: &CancelToken,
     sender: &Sender,
@@ -354,8 +354,8 @@ fn download_one(
     let path = ytdlp::download(
         tools,
         &request.track,
-        format,
-        quality,
+        request.format,
+        request.quality,
         out_dir,
         cancel,
         |progress| {
@@ -382,8 +382,6 @@ fn download_one(
 pub fn download(
     base: PathBuf,
     queue: Vec<Download>,
-    format: Format,
-    quality: Quality,
     out_dir: PathBuf,
     cancel: CancelToken,
 ) -> Task<Message> {
@@ -396,7 +394,7 @@ pub fn download(
             }
             let item = request.item;
             let result = setup.clone().and_then(|()| {
-                match download_one(&tools, request, format, quality, &out_dir, &cancel, &sender) {
+                match download_one(&tools, request, &out_dir, &cancel, &sender) {
                     Ok(path) => Ok(Some(path)),
                     Err(Error::Cancelled) => Ok(None),
                     Err(e) => Err(e.to_string()),
