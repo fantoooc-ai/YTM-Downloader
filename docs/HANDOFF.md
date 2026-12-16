@@ -1,7 +1,7 @@
 # Handoff
 
 **Next agent:** claude[2] continues D2 (user asked claude[2] to carry on after claude[1]); others: take tasks from docs/TASKS.md, see "Suggested split" there
-**In progress:** D2 restyle (claude[1] did step 1, claude[2] continues from step 2); direction and switch are decided (see Decisions). Steps, push after each: (1) palette + helpers in theme.rs (dark and light following the system), (2) header/panels/list rows/buttons/inputs in view.rs, (3) storage switch as decided, (4) screenshots check dark and light. Step 1 (theme.rs soft style, flat accent, no gradients, header and sizes) done and pushed.
+**In progress:** D2 restyle, claude[2] on step 4: check the light theme (the system mode cannot be switched under Xvfb: temporarily force `Mode::Light` in `theme::app`, screenshot, revert), fix what looks wrong, then mark D2 done. Steps 1-3 are done: palette and helpers, panels/rows/buttons/inputs, storage switch with icons (variant 3; `src/ui/icons.rs`, iced feature `svg` added).
 
 ## State
 T1–T8 done. fmt/clippy/test pass on Rust 1.91 (60 tests + 5 ignored live tests); CI: the Ubuntu and Windows jobs build and test fine. The macOS job sometimes gets no runner and is cancelled after 15 min with 0 steps (runs 49517909739 and 49658636411), so the run turns red without a code error; read the job steps through the Actions API instead of the run colour. Re-running needs the user (the token gets 403 on rerun).

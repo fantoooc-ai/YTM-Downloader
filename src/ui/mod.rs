@@ -1,3 +1,4 @@
+mod icons;
 mod jobs;
 pub mod strings;
 mod theme;

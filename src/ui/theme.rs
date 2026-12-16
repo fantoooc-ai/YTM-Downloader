@@ -5,7 +5,8 @@
 use iced::overlay::menu;
 use iced::theme::{Mode, Palette, palette};
 use iced::widget::{
-    button, checkbox, container, pick_list, progress_bar, scrollable, text, text_editor, text_input,
+    button, checkbox, container, pick_list, progress_bar, scrollable, svg, text, text_editor,
+    text_input,
 };
 use iced::{Background, Border, Color, Shadow, Theme, Vector};
 
@@ -351,11 +352,7 @@ pub fn segment(active: bool) -> impl Fn(&Theme, button::Status) -> button::Style
         if active {
             return button::Style {
                 background: Some(Background::Color(t.accent.scale_alpha(0.22))),
-                text_color: if t.dark {
-                    mix(t.accent, Color::WHITE, 0.35)
-                } else {
-                    t.accent
-                },
+                text_color: segment_ink(&t, true),
                 border: rounded(t.accent.scale_alpha(0.7), 1.0, THUMB_RADIUS),
                 ..button_base(THUMB_RADIUS)
             };
@@ -366,9 +363,24 @@ pub fn segment(active: bool) -> impl Fn(&Theme, button::Status) -> button::Style
         };
         button::Style {
             background: Some(Background::Color(fill)),
-            text_color: t.muted,
+            text_color: segment_ink(&t, false),
             ..button_base(THUMB_RADIUS)
         }
+    }
+}
+
+fn segment_ink(t: &Tone, active: bool) -> Color {
+    match (active, t.dark) {
+        (false, _) => t.muted,
+        (true, true) => mix(t.accent, Color::WHITE, 0.35),
+        (true, false) => t.accent,
+    }
+}
+
+/// An icon next to a segment label, in the label's colour.
+pub fn segment_icon(active: bool) -> impl Fn(&Theme, svg::Status) -> svg::Style {
+    move |theme, _| svg::Style {
+        color: Some(segment_ink(&tone(theme), active)),
     }
 }
 
