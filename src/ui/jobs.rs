@@ -10,6 +10,7 @@ use iced::futures::channel::mpsc::{self, UnboundedSender};
 use iced::widget::image::Handle;
 use image::DynamicImage;
 
+use crate::backend::cover::Crop;
 use crate::backend::error::{Error, Result};
 use crate::backend::link::{Kind, Link, Source};
 use crate::backend::lyrics::Lyrics;
@@ -373,7 +374,12 @@ fn download_one(
         let url = request.track.thumbnail.as_deref()?;
         cover::fetch(url).ok().map(Arc::new)
     });
-    let cover = bytes.and_then(|bytes| cover::prepare(&bytes, request.square).ok());
+    let crop = if request.square {
+        Crop::CenterSquare
+    } else {
+        Crop::None
+    };
+    let cover = bytes.and_then(|bytes| cover::prepare(&bytes, crop).ok());
     tags::write(&path, &request.track, cover.as_ref(), Some(&request.lyrics))?;
     tags::rename(&path, &request.track)
 }

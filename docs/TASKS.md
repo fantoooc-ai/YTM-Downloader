@@ -22,7 +22,7 @@ Design rule: if how an element should look is not decided here, do not pick. Dra
 - **U7** [S] lyrics: show next to "Text" whether it is synced ("Synced (LRC)") or plain only ("Plain text, no timestamps"); the backend already has `Lyrics.synced`; for hand-edited text detect `[mm:ss.xx]` lines.
 
 ## Cover
-- **U8** [M] backend: `cover::prepare(data, crop)` with `Crop::{None, CenterSquare, Rect{x,y,w,h} normalised 0..1}`; today it takes `square: bool`. Keep behaviour, add tests.
+- **U8** [M] DONE (claude[3], 2026-12-16). backend: `cover::prepare(data, crop)` with `Crop::{None, CenterSquare, Rect{x,y,w,h} normalised 0..1}`; today it takes `square: bool`. Keep behaviour, add tests.
 - **U9** [L] crop UI (after U8): the user crops freely. Image with a movable and resizable rectangle (drag corners, edges, body), presets Square / Original / Free, live preview in the editor, applied when the file is written. The look of the handles is open: 3 variants, ask the user.
 
 ## Files
