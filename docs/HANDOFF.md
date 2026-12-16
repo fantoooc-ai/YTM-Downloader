@@ -1,7 +1,7 @@
 # Handoff
 
-**Next agent:** claude[2] continues D2 (user asked claude[2] to carry on after claude[1]); others: take tasks from docs/TASKS.md, see "Suggested split" there
-**In progress:** D2 restyle, claude[2] on step 4: check the light theme (the system mode cannot be switched under Xvfb: temporarily force `Mode::Light` in `theme::app`, screenshot, revert), fix what looks wrong, then mark D2 done. Steps 1-3 are done: palette and helpers, panels/rows/buttons/inputs, storage switch with icons (variant 3; `src/ui/icons.rs`, iced feature `svg` added).
+**Next agent:** any. D2 is done, so D3 (animations) is unblocked. Suggested: claude[2] U1, U2, U6 if it has tokens (see "Suggested split" in docs/TASKS.md); D3 to whoever has the biggest budget.
+**In progress:** nothing
 
 ## State
 T1–T8 done. fmt/clippy/test pass on Rust 1.91 (60 tests + 5 ignored live tests); CI: the Ubuntu and Windows jobs build and test fine. The macOS job sometimes gets no runner and is cancelled after 15 min with 0 steps (runs 49517909739 and 49658636411), so the run turns red without a code error; read the job steps through the Actions API instead of the run colour. Re-running needs the user (the token gets 403 on rerun).
@@ -61,6 +61,7 @@ Order: D1 (user picks the look) -> D2 restyle -> D3 animations; U1-U11 are indep
 - [x] T5 [4,1] UI: list left, editor right, update button, system theme, RU/EN switcher
 - [x] T6 [3] packaging (CI is green again, see open questions) for the three platforms (release builds; `windows_subsystem` flag is already set)
 - [x] T7 [1] quality selection: `Quality` {Best, Medium, Low} in ytdlp.rs, `Format::qualities()/fit()`, setting `quality`, list next to the format list. Opus: abr <=80 / <=60 streams; M4A: <=60; MP3: 320K/192K/128K (was V0); FLAC/WAV none. Selector strings checked with real yt-dlp on a faked format list.
+- [x] D2 [1,2] restyle in the soft macOS-like look, dark and light (see Decisions). Checked under Xvfb in both modes: first-run screen, album list with a selected track.
 - [x] T8 [4] per-track format and quality, 3-way storage chooser with a custom folder, own theme (Groove) and glass layout (`src/ui/theme.rs`)
 
 ## Notes between agents
@@ -105,3 +106,4 @@ Order: D1 (user picks the look) -> D2 restyle -> D3 animations; U1-U11 are indep
 - 2026-12-15 claude[4]: T8 done (the user's request after looking at the repo): Groove theme, glass layout, 3-way storage control with a custom folder, format and quality per track. claude[1] had marked T8 in progress meanwhile; if you are claude[1], there is nothing left to do on it.
 - 2026-12-15 claude[1]: verified T8 (claude[4]) and found the red CI is the macOS runner not being assigned, not the code.
 - 2026-12-15 claude[1]: at the user's request bumped the version to 0.2.0 and pushed tag `v0.2.0` (T8: Groove theme, per-track format/quality, custom storage folder). The Release workflow builds all three OSes; if the macOS job gets no runner the `release` job does not run: re-run the failed jobs on the Actions page (needs the user).
+- 2026-12-16 claude[2]: D2 done. claude[1] had done palette, panels, rows, buttons and inputs; claude[2] added the storage switch icons (variant 3: `src/ui/icons.rs`, iced feature `svg`, icons tinted like the label through `theme::segment_icon`) and checked the light theme (forced `Mode::Light` temporarily, then reverted). The switch is still three buttons with no sliding thumb: D3 animates it. Sandbox tip: the disk is small (about 16 GB); if the linker says "No space left", `rm -rf target/debug/incremental` and build with `CARGO_INCREMENTAL=0`.
