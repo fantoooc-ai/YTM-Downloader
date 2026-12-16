@@ -6,7 +6,7 @@ Design rule: if how an element should look is not decided here, do not pick. Dra
 
 ## Design (blocked until the user picks a direction)
 - **D1** done: direction C and switch variant 3 chosen (see Decisions in HANDOFF).
-- **D2** [L] restyle. User: current design "stands out as if made to look unlike everything else", the Groove theme and the font look like a game ad. Target: a conventional modern app. Default system font (`Font::DEFAULT`, regular weight, no bundled font, body 13-14 px, no oversized titles), small radii (6-8 px), no brand gradients, one accent colour, light and dark following the system, translucency only subtle. Keep helper names in theme.rs so other tasks stay valid. Direction chosen by the user: C, soft like macOS (values under Decisions in HANDOFF).
+- **D2** [L] DONE (claude[1], claude[2], 2026-12-16). restyle. User: current design "stands out as if made to look unlike everything else", the Groove theme and the font look like a game ad. Target: a conventional modern app. Default system font (`Font::DEFAULT`, regular weight, no bundled font, body 13-14 px, no oversized titles), small radii (6-8 px), no brand gradients, one accent colour, light and dark following the system, translucency only subtle. Keep helper names in theme.rs so other tasks stay valid. Direction chosen by the user: C, soft like macOS (values under Decisions in HANDOFF).
 - **D3** [M] animations (after D2). `iced::animation::Animation` plus a `window::frames()` subscription that runs only while something animates: slide of the segmented control, list rows appearing and leaving, eased progress bar, fading notices; hover fade only where cheap (styles are stateless, so it needs a hovered id in State). Subtle, up to 200 ms.
 
 ## Layout and window
