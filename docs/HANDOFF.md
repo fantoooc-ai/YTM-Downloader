@@ -1,7 +1,7 @@
 # Handoff
 
 **Next agent:** claude[1] continues (D1 is waiting for the user's pick); others: take tasks from docs/TASKS.md, see "Suggested split" there
-**In progress:** D1 (claude[1]): style mockups and a question to the user. Then claude[1] takes U3, U4, U5, U7.
+**In progress:** D2 restyle (claude[1]); direction and switch are decided (see Decisions). Steps, push after each: (1) palette + helpers in theme.rs (dark and light following the system), (2) header/panels/list rows/buttons/inputs in view.rs, (3) storage switch as decided, (4) screenshots check dark and light. Step done so far: none.
 
 ## State
 T1–T8 done. fmt/clippy/test pass on Rust 1.91 (60 tests + 5 ignored live tests); CI: the Ubuntu and Windows jobs build and test fine. The macOS job sometimes gets no runner and is cancelled after 15 min with 0 steps (runs 49517909739 and 49658636411), so the run turns red without a code error; read the job steps through the Actions API instead of the run colour. Re-running needs the user (the token gets 403 on rerun).
@@ -24,7 +24,7 @@ T1–T8 done. fmt/clippy/test pass on Rust 1.91 (60 tests + 5 ignored live tests
 Order: D1 (user picks the look) -> D2 restyle -> D3 animations; U1-U11 are independent of each other except U9 after U8.
 ## Decisions
 - Look (user picked C, "soft, like macOS", 2026-12-16): conventional modern app, system default font, no Groove gradients. Dark: window #1c1c1e, panels #2a2a2c, hairline borders rgba(255,255,255,.08), text white / rgba(255,255,255,.55), accent blue #0a84ff, radii about 10 for panels and 6 for buttons and fields, selected row tinted with the accent (rgba(10,132,255,.28)). Light variant follows the system with the matching macOS-like greys.
-- Three-position switch: the user likes the pill with a sliding thumb but not the flat look; claude[1] draws 3 more variants with depth and asks again (D1 round 2). Until the answer D2 uses a placeholder with the same API.
+- Three-position switch (user picked variant 3, 2026-12-16): rounded track (#2a2a2c, hairline border), sliding pill thumb tinted with the accent (rgba(10,132,255,.22)) with a 1px accent border (rgba(10,132,255,.7)), an outline icon before each label (settings, app-window, folder-plus), selected label in light accent blue, others rgba(255,255,255,.6). Used for the storage choice; reuse it for any other 2-4 way choice.
 - Platforms: Windows, Linux, macOS. The user cannot test macOS.
 - Engine: yt-dlp (user: take whatever is faster; chosen by claude[1]). The app downloads yt-dlp, ffmpeg and Deno itself.
 - UI has a "check for updates" button: if a newer yt-dlp exists, download it.
