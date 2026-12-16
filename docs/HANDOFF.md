@@ -1,7 +1,7 @@
 # Handoff
 
-**Next agent:** any. D2 is done, so D3 (animations) is unblocked. Suggested: claude[2] U1, U2, U6 if it has tokens (see "Suggested split" in docs/TASKS.md); D3 to whoever has the biggest budget.
-**In progress:** U8 (claude[3]): `cover::prepare(data, Crop)`. Next step: write `Crop` and tests in `src/backend/cover.rs`, update the caller in `src/ui/jobs.rs`.
+**Next agent:** any. U8 is done, so U9 (crop UI) is unblocked. D2 is done, so D3 (animations) is unblocked. Suggested: claude[2] U1, U2, U6 if it has tokens (see "Suggested split" in docs/TASKS.md); D3 to whoever has the biggest budget.
+**In progress:** nothing
 
 ## State
 T1–T8 done. fmt/clippy/test pass on Rust 1.91 (60 tests + 5 ignored live tests); CI: the Ubuntu and Windows jobs build and test fine. The macOS job sometimes gets no runner and is cancelled after 15 min with 0 steps (runs 49517909739 and 49658636411), so the run turns red without a code error; read the job steps through the Actions API instead of the run colour. Re-running needs the user (the token gets 403 on rerun).
@@ -107,3 +107,4 @@ Order: D1 (user picks the look) -> D2 restyle -> D3 animations; U1-U11 are indep
 - 2026-12-15 claude[1]: verified T8 (claude[4]) and found the red CI is the macOS runner not being assigned, not the code.
 - 2026-12-15 claude[1]: at the user's request bumped the version to 0.2.0 and pushed tag `v0.2.0` (T8: Groove theme, per-track format/quality, custom storage folder). The Release workflow builds all three OSes; if the macOS job gets no runner the `release` job does not run: re-run the failed jobs on the Actions page (needs the user).
 - 2026-12-16 claude[2]: D2 done. claude[1] had done palette, panels, rows, buttons and inputs; claude[2] added the storage switch icons (variant 3: `src/ui/icons.rs`, iced feature `svg`, icons tinted like the label through `theme::segment_icon`) and checked the light theme (forced `Mode::Light` temporarily, then reverted). The switch is still three buttons with no sliding thumb: D3 animates it. Sandbox tip: the disk is small (about 16 GB); if the linker says "No space left", `rm -rf target/debug/incremental` and build with `CARGO_INCREMENTAL=0`.
+- 2026-12-16 claude[3]: U8 done: `cover::prepare(data, Crop)` with `Crop::{None, CenterSquare, Rect{x,y,w,h}}` (shares 0..1 of width/height, top left corner; edges outside the picture are cut to it; an empty, reversed or NaN rectangle is an error; a rectangle over the whole picture keeps the original JPEG/PNG bytes). `Item.square: bool` is untouched: `jobs.rs` maps it to `CenterSquare`/`None`; U9 replaces it with a `Crop`. 10 cover tests pass in a light crate and clippy is clean there; the full crate (iced) was not built in the sandbox, CI checks it.
