@@ -110,7 +110,8 @@ where
     L: Clone + PartialEq + fmt::Display + 'a,
 {
     pick_list(options, Some(selected), on_select)
-        .padding([9, 12])
+        .text_size(13)
+        .padding([6, 10])
         .style(theme::pick)
         .menu_style(theme::menu)
         .into()
@@ -125,6 +126,7 @@ fn field<'a>(label: &'a str, content: impl Into<Element<'a, Message>>) -> Elemen
 
 fn input<'a>(value: &'a str, on_input: Option<fn(String) -> Message>) -> Element<'a, Message> {
     text_input("", value)
+        .size(14)
         .on_input_maybe(on_input)
         .padding(10)
         .style(theme::input)
@@ -485,6 +487,7 @@ fn editor(state: &State) -> Element<'_, Message> {
         pill(name, theme::glass).on_press_maybe(search.then_some(Message::FetchLyrics(provider)))
     };
     let mut lyrics = text_editor(&item.lyrics)
+        .size(14)
         .height(200)
         .padding(10)
         .style(theme::editor);
@@ -674,6 +677,7 @@ fn settings_screen<'a>(state: &'a State, draft: &'a Draft) -> Element<'a, Messag
         Place::System => folders(crate::settings::Storage::System).into(),
         Place::Portable => folders(crate::settings::Storage::Portable).into(),
         Place::Custom => text_input(t(Text::CustomFolder), &draft.custom)
+            .size(14)
             .on_input(Message::CustomDir)
             .padding(10)
             .style(theme::input)
@@ -712,6 +716,7 @@ fn settings_screen<'a>(state: &'a State, draft: &'a Draft) -> Element<'a, Messag
         field(
             t(Text::DownloadFolder),
             text_input("", &settings.download_dir)
+                .size(14)
                 .on_input(Message::DownloadDir)
                 .padding(10)
                 .style(theme::input),
