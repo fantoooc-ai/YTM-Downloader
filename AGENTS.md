@@ -33,6 +33,9 @@ Never commit INFO or the token, never print it, never put it in a remote URL.
 - Save tokens: tail/grep build output, don't dump or re-read files, write notes in English.
 - A task left "In progress" by another agent: check `git log`, continue it, don't redo it.
 
+## Design questions
+If the look of an element is not decided, do not pick it yourself: draw 3 variants (Visualizer mockups if you have them, else screenshots from scripts/gui-test.sh), ask the user with the ask tool, record the answer under Decisions. Style only through the helpers in src/ui/theme.rs. Task specs of the current round: docs/TASKS.md.
+
 ## Session end
 Update HANDOFF (state, next agent, open questions), commit, push, then reply to the user in Russian: what's done, questions, which agent to run next.
 
