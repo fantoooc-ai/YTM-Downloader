@@ -2,12 +2,13 @@ use std::fmt;
 
 use iced::widget::{
     button, checkbox, column, container, image, pick_list, progress_bar, row, scrollable, space,
-    text, text_editor, text_input,
+    svg, text, text_editor, text_input,
 };
 use iced::{Center, Element, Fill};
 
 use crate::backend::ytdlp::{Format, Quality};
 
+use super::icons;
 use super::jobs::{Provider, Stage};
 use super::strings::{self, Lang, Text};
 use super::theme;
@@ -636,8 +637,18 @@ fn settings_screen<'a>(state: &'a State, draft: &'a Draft) -> Element<'a, Messag
         text(dirs.join("\n")).size(12).style(theme::muted)
     };
 
-    let segment = |place: Place, label: &'static str| -> Element<'a, Message> {
-        button(text(label).size(14).width(Fill).center())
+    let segment = |place: Place, icon: svg::Handle, label: &'static str| -> Element<'a, Message> {
+        let active = draft.place == place;
+        let content = row![
+            svg(icon)
+                .width(16)
+                .height(16)
+                .style(theme::segment_icon(active)),
+            text(label).size(14),
+        ]
+        .spacing(8)
+        .align_y(Center);
+        button(container(content).center_x(Fill))
             .padding([10, 14])
             .width(Fill)
             .style(theme::segment(draft.place == place))
@@ -646,9 +657,13 @@ fn settings_screen<'a>(state: &'a State, draft: &'a Draft) -> Element<'a, Messag
     };
     let slider = container(
         row![
-            segment(Place::System, t(Text::StorageSystem)),
-            segment(Place::Portable, t(Text::StoragePortable)),
-            segment(Place::Custom, t(Text::StorageCustom)),
+            segment(Place::System, icons::settings(), t(Text::StorageSystem)),
+            segment(
+                Place::Portable,
+                icons::app_window(),
+                t(Text::StoragePortable)
+            ),
+            segment(Place::Custom, icons::folder_plus(), t(Text::StorageCustom)),
         ]
         .spacing(4),
     )
