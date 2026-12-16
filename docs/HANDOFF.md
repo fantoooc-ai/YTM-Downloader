@@ -23,7 +23,8 @@ T1–T8 done. fmt/clippy/test pass on Rust 1.91 (60 tests + 5 ignored live tests
 ## Round 2 (user feedback 2026-12-15, 12 points): specs, sizes and the split are in docs/TASKS.md
 Order: D1 (user picks the look) -> D2 restyle -> D3 animations; U1-U11 are independent of each other except U9 after U8.
 ## Decisions
-- Look: conventional modern app, not eye-catching; system default font; no Groove gradients. Exact direction: waiting for the user (D1).
+- Look (user picked C, "soft, like macOS", 2026-12-16): conventional modern app, system default font, no Groove gradients. Dark: window #1c1c1e, panels #2a2a2c, hairline borders rgba(255,255,255,.08), text white / rgba(255,255,255,.55), accent blue #0a84ff, radii about 10 for panels and 6 for buttons and fields, selected row tinted with the accent (rgba(10,132,255,.28)). Light variant follows the system with the matching macOS-like greys.
+- Three-position switch: the user likes the pill with a sliding thumb but not the flat look; claude[1] draws 3 more variants with depth and asks again (D1 round 2). Until the answer D2 uses a placeholder with the same API.
 - Platforms: Windows, Linux, macOS. The user cannot test macOS.
 - Engine: yt-dlp (user: take whatever is faster; chosen by claude[1]). The app downloads yt-dlp, ffmpeg and Deno itself.
 - UI has a "check for updates" button: if a newer yt-dlp exists, download it.
