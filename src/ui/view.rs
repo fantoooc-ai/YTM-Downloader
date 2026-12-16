@@ -138,7 +138,7 @@ fn pill<'a>(
     label: &'a str,
     style: fn(&iced::Theme, button::Status) -> button::Style,
 ) -> button::Button<'a, Message> {
-    button(text(label).size(14)).padding([9, 18]).style(style)
+    button(text(label).size(14)).padding([7, 14]).style(style)
 }
 
 // Pickers
@@ -210,11 +210,7 @@ fn header(state: &State) -> Element<'_, Message> {
     let t = |key| strings::text(state.lang(), key);
     let idle = !state.working() && !state.updating;
     row![
-        container(text("♪").size(22))
-            .center_x(40)
-            .center_y(40)
-            .style(theme::badge),
-        text(t(Text::AppTitle)).size(24),
+        text(t(Text::AppTitle)).size(16),
         space().width(Fill),
         language_pick(state.lang(), state.settings.language),
         pill(t(Text::CheckUpdates), theme::glass)
@@ -232,12 +228,12 @@ fn link_bar(state: &State) -> Element<'_, Message> {
         text_input(t(Text::LinkPlaceholder), &state.link)
             .on_input(Message::Link)
             .on_submit(Message::Add)
-            .size(16)
-            .padding(14)
+            .size(14)
+            .padding(10)
             .style(theme::input)
             .width(Fill),
-        button(text(t(Text::Add)).size(16))
-            .padding([13, 30])
+        button(text(t(Text::Add)).size(14))
+            .padding([9, 20])
             .style(theme::primary)
             .on_press_maybe((!state.updating).then_some(Message::Add)),
     ]
@@ -696,7 +692,7 @@ fn settings_screen<'a>(state: &'a State, draft: &'a Draft) -> Element<'a, Messag
     }
 
     let form = column![
-        text(t(Text::Settings)).size(28),
+        text(t(Text::Settings)).size(18),
         field(t(Text::StorageLabel), column![slider, place].spacing(10)),
         field(
             t(Text::DownloadFolder),

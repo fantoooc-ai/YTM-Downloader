@@ -1,39 +1,43 @@
-//! "Groove": a deep violet night theme and a lilac day theme with translucent
-//! glass panels and a violet-to-pink accent. The mode follows the system.
+//! The app theme: a calm, system-like look in the spirit of macOS. Neutral
+//! greys, one blue accent, small radii and hairline borders. A dark and a light
+//! variant; the mode follows the system.
 
-use iced::gradient::Linear;
 use iced::overlay::menu;
 use iced::theme::{Mode, Palette, palette};
 use iced::widget::{
     button, checkbox, container, pick_list, progress_bar, scrollable, text, text_editor, text_input,
 };
-use iced::{Background, Border, Color, Gradient, Radians, Shadow, Theme, Vector};
+use iced::{Background, Border, Color, Shadow, Theme, Vector};
 
 const NIGHT: Palette = Palette {
-    background: Color::from_rgb8(0x0D, 0x0A, 0x1F),
-    text: Color::from_rgb8(0xEC, 0xE8, 0xFA),
-    primary: Color::from_rgb8(0x8B, 0x5C, 0xF6),
-    success: Color::from_rgb8(0x34, 0xD3, 0x99),
-    warning: Color::from_rgb8(0xFB, 0xBF, 0x24),
-    danger: Color::from_rgb8(0xFB, 0x71, 0x85),
+    background: Color::from_rgb8(0x1C, 0x1C, 0x1E),
+    text: Color::from_rgb8(0xF5, 0xF5, 0xF7),
+    primary: Color::from_rgb8(0x0A, 0x84, 0xFF),
+    success: Color::from_rgb8(0x30, 0xD1, 0x58),
+    warning: Color::from_rgb8(0xFF, 0x9F, 0x0A),
+    danger: Color::from_rgb8(0xFF, 0x45, 0x3A),
 };
 
 const DAY: Palette = Palette {
-    background: Color::from_rgb8(0xF4, 0xF0, 0xFD),
-    text: Color::from_rgb8(0x1F, 0x1A, 0x33),
-    primary: Color::from_rgb8(0x7C, 0x3A, 0xED),
-    success: Color::from_rgb8(0x05, 0x96, 0x69),
-    warning: Color::from_rgb8(0xD9, 0x77, 0x06),
-    danger: Color::from_rgb8(0xE1, 0x1D, 0x48),
+    background: Color::from_rgb8(0xF2, 0xF2, 0xF7),
+    text: Color::from_rgb8(0x1C, 0x1C, 0x1E),
+    primary: Color::from_rgb8(0x00, 0x7A, 0xFF),
+    success: Color::from_rgb8(0x34, 0xC7, 0x59),
+    warning: Color::from_rgb8(0xFF, 0x95, 0x00),
+    danger: Color::from_rgb8(0xFF, 0x3B, 0x30),
 };
 
-pub const RADIUS: f32 = 12.0;
-pub const CARD_RADIUS: f32 = 18.0;
+/// Buttons and fields.
+pub const RADIUS: f32 = 6.0;
+/// Panels.
+pub const CARD_RADIUS: f32 = 10.0;
+const TRACK_RADIUS: f32 = 12.0;
+const THUMB_RADIUS: f32 = 9.0;
 
-pub fn groove(mode: Mode) -> Theme {
+pub fn app(mode: Mode) -> Theme {
     match mode {
-        Mode::Light => Theme::custom("Groove Day", DAY),
-        Mode::Dark | Mode::None => Theme::custom("Groove Night", NIGHT),
+        Mode::Light => Theme::custom("Soft Day", DAY),
+        Mode::Dark | Mode::None => Theme::custom("Soft Night", NIGHT),
     }
 }
 
@@ -43,20 +47,28 @@ struct Tone {
     text: Color,
     muted: Color,
     accent: Color,
-    accent2: Color,
     success: Color,
     danger: Color,
-    /// Panels and idle buttons.
+    /// Panels.
     glass: Color,
+    /// Hover washes and quiet fills.
     glass_strong: Color,
     border: Color,
     field: Color,
     field_border: Color,
     menu: Color,
+    /// Secondary buttons at rest, hovered and pressed.
+    btn: Color,
+    btn_hover: Color,
+    btn_press: Color,
 }
 
 fn white(alpha: f32) -> Color {
     Color::from_rgba(1.0, 1.0, 1.0, alpha)
+}
+
+fn black(alpha: f32) -> Color {
+    Color::from_rgba(0.0, 0.0, 0.0, alpha)
 }
 
 fn mix(a: Color, b: Color, amount: f32) -> Color {
@@ -71,68 +83,61 @@ fn mix(a: Color, b: Color, amount: f32) -> Color {
 fn tone(theme: &Theme) -> Tone {
     let p = theme.palette();
     let dark = palette::is_dark(p.background);
-    let tint = |alpha| Color {
-        a: alpha,
-        ..p.primary
+    let common = |muted| Tone {
+        dark,
+        text: p.text,
+        muted,
+        accent: p.primary,
+        success: p.success,
+        danger: p.danger,
+        glass: Color::TRANSPARENT,
+        glass_strong: Color::TRANSPARENT,
+        border: Color::TRANSPARENT,
+        field: Color::TRANSPARENT,
+        field_border: Color::TRANSPARENT,
+        menu: Color::TRANSPARENT,
+        btn: Color::TRANSPARENT,
+        btn_hover: Color::TRANSPARENT,
+        btn_press: Color::TRANSPARENT,
     };
     if dark {
         Tone {
-            dark,
-            text: p.text,
-            muted: mix(p.text, p.background, 0.45),
-            accent: p.primary,
-            accent2: Color::from_rgb8(0xEC, 0x48, 0x99),
-            success: p.success,
-            danger: p.danger,
             glass: white(0.06),
-            glass_strong: white(0.12),
-            border: white(0.11),
-            field: white(0.07),
-            field_border: white(0.15),
-            menu: Color::from_rgb8(0x1B, 0x14, 0x36),
+            glass_strong: white(0.10),
+            border: white(0.08),
+            field: p.background,
+            field_border: white(0.10),
+            menu: Color::from_rgb8(0x2C, 0x2C, 0x2E),
+            btn: white(0.10),
+            btn_hover: white(0.16),
+            btn_press: white(0.07),
+            ..common(mix(p.text, p.background, 0.45))
         }
     } else {
         Tone {
-            dark,
-            text: p.text,
-            muted: mix(p.text, p.background, 0.4),
-            accent: p.primary,
-            accent2: Color::from_rgb8(0xDB, 0x27, 0x77),
-            success: p.success,
-            danger: p.danger,
-            glass: white(0.62),
-            glass_strong: white(0.92),
-            border: tint(0.16),
-            field: white(0.85),
-            field_border: tint(0.26),
+            glass: white(0.7),
+            glass_strong: black(0.06),
+            border: black(0.10),
+            field: Color::WHITE,
+            field_border: black(0.14),
             menu: Color::WHITE,
+            btn: Color::WHITE,
+            btn_hover: Color::from_rgb8(0xF5, 0xF5, 0xF5),
+            btn_press: Color::from_rgb8(0xE9, 0xE9, 0xEC),
+            ..common(mix(p.text, p.background, 0.4))
         }
     }
 }
 
-fn gradient(angle: f32, stops: &[(f32, Color)]) -> Background {
-    let linear = stops
-        .iter()
-        .fold(Linear::new(Radians(angle)), |linear, &(at, color)| {
-            linear.add_stop(at, color)
-        });
-    Background::Gradient(Gradient::Linear(linear))
-}
-
-/// Violet to pink; `lift` brightens it, `fade` makes it see-through.
+/// The accent fill; `lift` brightens it (darkens when negative), `fade` makes
+/// it see-through.
 fn accent(t: &Tone, lift: f32, fade: f32) -> Background {
-    let shade = |color: Color| {
-        let lifted = if lift >= 0.0 {
-            mix(color, Color::WHITE, lift)
-        } else {
-            mix(color, Color::BLACK, -lift)
-        };
-        lifted.scale_alpha(fade)
+    let lifted = if lift >= 0.0 {
+        mix(t.accent, Color::WHITE, lift)
+    } else {
+        mix(t.accent, Color::BLACK, -lift)
     };
-    gradient(
-        std::f32::consts::FRAC_PI_2,
-        &[(0.0, shade(t.accent)), (1.0, shade(t.accent2))],
-    )
+    Background::Color(lifted.scale_alpha(fade))
 }
 
 fn rounded(color: Color, width: f32, radius: f32) -> Border {
@@ -143,49 +148,31 @@ fn rounded(color: Color, width: f32, radius: f32) -> Border {
     }
 }
 
-fn glow(color: Color, strength: f32) -> Shadow {
-    Shadow {
-        color: color.scale_alpha(strength),
-        offset: Vector::new(0.0, 4.0),
-        blur_radius: 16.0,
-    }
-}
-
 // Containers
 
-/// The window background: a slow diagonal wash of violet.
+/// The window background.
 pub fn backdrop(theme: &Theme) -> container::Style {
-    let t = tone(theme);
-    let stops = if t.dark {
-        [
-            (0.0, Color::from_rgb8(0x24, 0x14, 0x52)),
-            (0.5, Color::from_rgb8(0x0D, 0x0A, 0x1F)),
-            (1.0, Color::from_rgb8(0x2A, 0x0D, 0x3A)),
-        ]
-    } else {
-        [
-            (0.0, Color::from_rgb8(0xE9, 0xE0, 0xFF)),
-            (0.5, Color::from_rgb8(0xF7, 0xF3, 0xFF)),
-            (1.0, Color::from_rgb8(0xFF, 0xE4, 0xF1)),
-        ]
-    };
     container::Style {
-        background: Some(gradient(2.4, &stops)),
-        text_color: Some(t.text),
+        background: Some(Background::Color(theme.palette().background)),
+        text_color: Some(theme.palette().text),
         ..container::Style::default()
     }
 }
 
-/// A frosted panel.
+/// A panel.
 pub fn card(theme: &Theme) -> container::Style {
     let t = tone(theme);
     container::Style {
         background: Some(Background::Color(t.glass)),
         border: rounded(t.border, 1.0, CARD_RADIUS),
-        shadow: Shadow {
-            color: Color::BLACK.scale_alpha(if t.dark { 0.35 } else { 0.08 }),
-            offset: Vector::new(0.0, 10.0),
-            blur_radius: 30.0,
+        shadow: if t.dark {
+            Shadow::default()
+        } else {
+            Shadow {
+                color: black(0.06),
+                offset: Vector::new(0.0, 1.0),
+                blur_radius: 3.0,
+            }
         },
         ..container::Style::default()
     }
@@ -196,7 +183,7 @@ pub fn track(theme: &Theme) -> container::Style {
     let t = tone(theme);
     container::Style {
         background: Some(Background::Color(t.field)),
-        border: rounded(t.field_border, 1.0, RADIUS + 4.0),
+        border: rounded(t.border, 1.0, TRACK_RADIUS),
         ..container::Style::default()
     }
 }
@@ -206,19 +193,7 @@ pub fn inset(theme: &Theme) -> container::Style {
     let t = tone(theme);
     container::Style {
         background: Some(Background::Color(t.glass)),
-        border: rounded(t.border, 1.0, 14.0),
-        ..container::Style::default()
-    }
-}
-
-/// The app mark next to the title.
-pub fn badge(theme: &Theme) -> container::Style {
-    let t = tone(theme);
-    container::Style {
-        background: Some(accent(&t, 0.0, 1.0)),
-        border: rounded(Color::TRANSPARENT, 0.0, 12.0),
-        text_color: Some(Color::WHITE),
-        shadow: glow(t.accent, 0.5),
+        border: rounded(t.border, 1.0, 8.0),
         ..container::Style::default()
     }
 }
@@ -228,7 +203,7 @@ pub fn placeholder(theme: &Theme) -> container::Style {
     let t = tone(theme);
     container::Style {
         background: Some(Background::Color(t.glass_strong)),
-        border: rounded(t.border, 1.0, 10.0),
+        border: rounded(t.border, 1.0, RADIUS),
         text_color: Some(t.muted),
         ..container::Style::default()
     }
@@ -243,8 +218,13 @@ pub fn muted(theme: &Theme) -> text::Style {
 }
 
 pub fn highlight(theme: &Theme) -> text::Style {
+    let t = tone(theme);
     text::Style {
-        color: Some(mix(tone(theme).accent, tone(theme).accent2, 0.35)),
+        color: Some(if t.dark {
+            mix(t.accent, Color::WHITE, 0.3)
+        } else {
+            t.accent
+        }),
     }
 }
 
@@ -274,26 +254,26 @@ fn button_base(radius: f32) -> button::Style {
 
 pub fn primary(theme: &Theme, status: button::Status) -> button::Style {
     let t = tone(theme);
-    let (lift, fade, strength) = match status {
-        button::Status::Active => (0.0, 1.0, 0.35),
-        button::Status::Hovered => (0.14, 1.0, 0.55),
-        button::Status::Pressed => (-0.14, 1.0, 0.2),
-        button::Status::Disabled => (0.0, 0.35, 0.0),
+    let (lift, fade) = match status {
+        button::Status::Active => (0.0, 1.0),
+        button::Status::Hovered => (0.10, 1.0),
+        button::Status::Pressed => (-0.12, 1.0),
+        button::Status::Disabled => (0.0, 0.4),
     };
     button::Style {
         background: Some(accent(&t, lift, fade)),
         text_color: Color::WHITE.scale_alpha(fade.max(0.6)),
-        shadow: glow(t.accent, strength),
         ..button_base(RADIUS)
     }
 }
 
+/// The secondary button: a quiet fill with a hairline.
 pub fn glass(theme: &Theme, status: button::Status) -> button::Style {
     let t = tone(theme);
     let (fill, line) = match status {
-        button::Status::Active => (t.glass, t.border),
-        button::Status::Hovered => (t.glass_strong, t.field_border),
-        button::Status::Pressed => (t.field, t.field_border),
+        button::Status::Active => (t.btn, t.border),
+        button::Status::Hovered => (t.btn_hover, t.field_border),
+        button::Status::Pressed => (t.btn_press, t.field_border),
         button::Status::Disabled => (Color::TRANSPARENT, t.border),
     };
     button::Style {
@@ -341,7 +321,7 @@ pub fn ghost(theme: &Theme, status: button::Status) -> button::Style {
         } else {
             t.muted
         },
-        ..button_base(8.0)
+        ..button_base(RADIUS)
     }
 }
 
@@ -350,29 +330,34 @@ pub fn row_item(selected: bool) -> impl Fn(&Theme, button::Status) -> button::St
     move |theme, status| {
         let t = tone(theme);
         let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
-        let (fill, line) = match (selected, hovered) {
-            (true, _) => (t.glass_strong, t.accent.scale_alpha(0.7)),
-            (false, true) => (t.glass, t.border),
-            (false, false) => (Color::TRANSPARENT, Color::TRANSPARENT),
+        let fill = match (selected, hovered) {
+            (true, _) => t.accent.scale_alpha(if t.dark { 0.28 } else { 0.16 }),
+            (false, true) => t.glass_strong,
+            (false, false) => Color::TRANSPARENT,
         };
         button::Style {
             background: Some(Background::Color(fill)),
             text_color: t.text,
-            border: rounded(line, 1.0, RADIUS),
-            ..button_base(RADIUS)
+            ..button_base(8.0)
         }
     }
 }
 
-/// One choice of the segmented control; the active one is the thumb.
+/// One choice of the segmented control; the active one is the thumb: tinted
+/// with the accent and outlined by a thin accent line.
 pub fn segment(active: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
     move |theme, status| {
         let t = tone(theme);
         if active {
             return button::Style {
-                background: Some(accent(&t, 0.0, 1.0)),
-                shadow: glow(t.accent, 0.45),
-                ..button_base(RADIUS)
+                background: Some(Background::Color(t.accent.scale_alpha(0.22))),
+                text_color: if t.dark {
+                    mix(t.accent, Color::WHITE, 0.35)
+                } else {
+                    t.accent
+                },
+                border: rounded(t.accent.scale_alpha(0.7), 1.0, THUMB_RADIUS),
+                ..button_base(THUMB_RADIUS)
             };
         }
         let fill = match status {
@@ -382,7 +367,7 @@ pub fn segment(active: bool) -> impl Fn(&Theme, button::Status) -> button::Style
         button::Style {
             background: Some(Background::Color(fill)),
             text_color: t.muted,
-            ..button_base(RADIUS)
+            ..button_base(THUMB_RADIUS)
         }
     }
 }
@@ -391,15 +376,14 @@ pub fn segment(active: bool) -> impl Fn(&Theme, button::Status) -> button::Style
 
 pub fn input(theme: &Theme, status: text_input::Status) -> text_input::Style {
     let t = tone(theme);
-    let (fill, line, width) = match status {
-        text_input::Status::Active => (t.field, t.field_border, 1.0),
-        text_input::Status::Hovered => (t.field, mix(t.field_border, t.accent, 0.5), 1.0),
-        text_input::Status::Focused { .. } => (t.glass_strong, t.accent, 1.5),
-        text_input::Status::Disabled => (t.glass, t.border, 1.0),
+    let (line, width) = match status {
+        text_input::Status::Active | text_input::Status::Disabled => (t.field_border, 1.0),
+        text_input::Status::Hovered => (mix(t.field_border, t.accent, 0.5), 1.0),
+        text_input::Status::Focused { .. } => (t.accent, 1.5),
     };
     let disabled = status == text_input::Status::Disabled;
     text_input::Style {
-        background: Background::Color(fill),
+        background: Background::Color(if disabled { t.glass } else { t.field }),
         border: rounded(line, width, RADIUS),
         icon: t.muted,
         placeholder: t.muted.scale_alpha(0.8),
@@ -410,21 +394,17 @@ pub fn input(theme: &Theme, status: text_input::Status) -> text_input::Style {
 
 pub fn editor(theme: &Theme, status: text_editor::Status) -> text_editor::Style {
     let t = tone(theme);
-    let (fill, line, width) = match status {
-        text_editor::Status::Active => (t.field, t.field_border, 1.0),
-        text_editor::Status::Hovered => (t.field, mix(t.field_border, t.accent, 0.5), 1.0),
-        text_editor::Status::Focused { .. } => (t.glass_strong, t.accent, 1.5),
-        text_editor::Status::Disabled => (t.glass, t.border, 1.0),
+    let (line, width) = match status {
+        text_editor::Status::Active | text_editor::Status::Disabled => (t.field_border, 1.0),
+        text_editor::Status::Hovered => (mix(t.field_border, t.accent, 0.5), 1.0),
+        text_editor::Status::Focused { .. } => (t.accent, 1.5),
     };
+    let disabled = status == text_editor::Status::Disabled;
     text_editor::Style {
-        background: Background::Color(fill),
+        background: Background::Color(if disabled { t.glass } else { t.field }),
         border: rounded(line, width, RADIUS),
         placeholder: t.muted.scale_alpha(0.8),
-        value: if status == text_editor::Status::Disabled {
-            t.muted
-        } else {
-            t.text
-        },
+        value: if disabled { t.muted } else { t.text },
         selection: t.accent.scale_alpha(0.4),
     }
 }
@@ -453,9 +433,9 @@ pub fn menu(theme: &Theme) -> menu::Style {
         selected_text_color: Color::WHITE,
         selected_background: accent(&t, 0.0, 1.0),
         shadow: Shadow {
-            color: Color::BLACK.scale_alpha(0.4),
-            offset: Vector::new(0.0, 8.0),
-            blur_radius: 24.0,
+            color: black(0.35),
+            offset: Vector::new(0.0, 6.0),
+            blur_radius: 18.0,
         },
     }
 }
@@ -481,8 +461,8 @@ pub fn check(theme: &Theme, status: checkbox::Status) -> checkbox::Style {
                 (false, true) => t.accent,
                 (false, false) => t.field_border,
             },
-            1.5,
-            6.0,
+            1.0,
+            4.0,
         ),
         text_color: Some(t.text.scale_alpha(fade)),
     }

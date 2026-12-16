@@ -189,7 +189,7 @@ pub enum Message {
 pub fn run() -> iced::Result {
     iced::application(State::new, update, view::view)
         .title(|state: &State| strings::text(state.lang(), Text::AppTitle).to_owned())
-        .theme(|state: &State| Some(theme::groove(state.mode)))
+        .theme(|state: &State| Some(theme::app(state.mode)))
         .subscription(|_| system::theme_changes().map(Message::SystemMode))
         .window_size(Size::new(1180.0, 780.0))
         .run()
