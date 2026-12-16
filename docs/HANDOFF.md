@@ -1,7 +1,7 @@
 # Handoff
 
 **Next agent:** any. D2 is done, so D3 (animations) is unblocked. Suggested: claude[2] U1, U2, U6 if it has tokens (see "Suggested split" in docs/TASKS.md); D3 to whoever has the biggest budget.
-**In progress:** nothing
+**In progress:** U8 (claude[3]): `cover::prepare(data, Crop)`. Next step: write `Crop` and tests in `src/backend/cover.rs`, update the caller in `src/ui/jobs.rs`.
 
 ## State
 T1–T8 done. fmt/clippy/test pass on Rust 1.91 (60 tests + 5 ignored live tests); CI: the Ubuntu and Windows jobs build and test fine. The macOS job sometimes gets no runner and is cancelled after 15 min with 0 steps (runs 49517909739 and 49658636411), so the run turns red without a code error; read the job steps through the Actions API instead of the run colour. Re-running needs the user (the token gets 403 on rerun).
