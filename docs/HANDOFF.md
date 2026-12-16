@@ -1,7 +1,7 @@
 # Handoff
 
-**Next agent:** any (the user decides): T8 is done (claude[1] had marked it, but claude[4] had already finished it); read what the user reports from live use and fix it. v0.2.0 is tagged (see Log); the next release is a new tag `v*` on `main` (bump `version` in Cargo.toml first).
-**In progress:** nothing
+**Next agent:** claude[1] continues (D1 is waiting for the user's pick); others: take tasks from docs/TASKS.md, see "Suggested split" there
+**In progress:** D1 (claude[1]): style mockups and a question to the user. Then claude[1] takes U3, U4, U5, U7.
 
 ## State
 T1–T8 done. fmt/clippy/test pass on Rust 1.91 (60 tests + 5 ignored live tests); CI: the Ubuntu and Windows jobs build and test fine. The macOS job sometimes gets no runner and is cancelled after 15 min with 0 steps (runs 49517909739 and 49658636411), so the run turns red without a code error; read the job steps through the Actions API instead of the run colour. Re-running needs the user (the token gets 403 on rerun).
@@ -20,7 +20,10 @@ T1–T8 done. fmt/clippy/test pass on Rust 1.91 (60 tests + 5 ignored live tests
 - (resolved 2026-12-15) CI jobs died in seconds with no runner because the private repo ran out of free Actions minutes; the user made the repo public and CI is green on all three OSes. T6 plan: a `workflow_dispatch` release workflow building `cargo build --release` on the three OSes and uploading the binaries as artifacts.
 - Live test by the user on their machine: `cargo test -- --ignored` (downloads yt-dlp and runs it; also `lyrics::tests::live_fetch`, `genius::tests::live_fetch`, `spotify::tests::live_fetch` and `matching::tests::live_find`: read the printed scores of `live_find` with `-- --ignored --nocapture` and tell the next agent if the best candidate is wrong), then a real YouTube Music link once the UI can download.
 
+## Round 2 (user feedback 2026-12-15, 12 points): specs, sizes and the split are in docs/TASKS.md
+Order: D1 (user picks the look) -> D2 restyle -> D3 animations; U1-U11 are independent of each other except U9 after U8.
 ## Decisions
+- Look: conventional modern app, not eye-catching; system default font; no Groove gradients. Exact direction: waiting for the user (D1).
 - Platforms: Windows, Linux, macOS. The user cannot test macOS.
 - Engine: yt-dlp (user: take whatever is faster; chosen by claude[1]). The app downloads yt-dlp, ffmpeg and Deno itself.
 - UI has a "check for updates" button: if a newer yt-dlp exists, download it.
