@@ -195,6 +195,8 @@ pub enum Message {
     ToolProgress(Option<(&'static str, Option<u8>)>),
 }
 
+const MIN_WINDOW: Size = Size::new(860.0, 560.0);
+
 pub fn run() -> iced::Result {
     // Known before the window opens, so there is no flash of a title bar.
     let frameless = settings::load().is_some_and(|(_, settings)| settings.own_window_buttons);
@@ -202,8 +204,12 @@ pub fn run() -> iced::Result {
         .title(|state: &State| strings::text(state.lang(), Text::AppTitle).to_owned())
         .theme(|state: &State| Some(theme::app(state.mode)))
         .subscription(|_| system::theme_changes().map(Message::SystemMode))
-        .window_size(Size::new(1180.0, 780.0))
-        .decorations(!frameless)
+        .window(window::Settings {
+            size: Size::new(1180.0, 780.0),
+            min_size: Some(MIN_WINDOW),
+            decorations: !frameless,
+            ..window::Settings::default()
+        })
         .run()
 }
 

@@ -21,6 +21,10 @@ const FORMATS: [Format; 5] = [
     Format::Flac,
     Format::Wav,
 ];
+// The list gets about 38% of the width so that the editor stays usable at the
+// minimum window size.
+const LIST_PORTION: u16 = 5;
+const EDITOR_PORTION: u16 = 8;
 const THUMB: u32 = 52;
 const COVER: u32 = 220;
 
@@ -505,12 +509,19 @@ fn list(state: &State) -> Element<'_, Message> {
             .width(Fill)
             .into()
     };
-    card(content).padding(10).width(400).height(Fill).into()
+    card(content)
+        .padding(10)
+        .width(Length::FillPortion(LIST_PORTION))
+        .height(Fill)
+        .into()
 }
 
 fn editor(state: &State) -> Element<'_, Message> {
     let Some(item) = state.selected() else {
-        return card(space()).width(Fill).height(Fill).into();
+        return card(space())
+            .width(Length::FillPortion(EDITOR_PORTION))
+            .height(Fill)
+            .into();
     };
     let lang = state.lang();
     let t = |key| strings::text(lang, key);
@@ -631,7 +642,10 @@ fn editor(state: &State) -> Element<'_, Message> {
     let scroll = scrollable(container(content).padding([0, 14]))
         .style(theme::scroll)
         .width(Fill);
-    card(scroll).width(Fill).height(Fill).into()
+    card(scroll)
+        .width(Length::FillPortion(EDITOR_PORTION))
+        .height(Fill)
+        .into()
 }
 
 fn edit<'a>(
@@ -858,13 +872,17 @@ fn settings_screen<'a>(state: &'a State, draft: &'a Draft) -> Element<'a, Messag
         text(state.notice.clone().unwrap_or_default()).style(theme::danger_text),
     ]
     .spacing(18);
-    scrollable(
-        container(card(form).padding(28).max_width(760))
-            .center_x(Fill)
-            .padding([20, 0]),
+    // The card keeps its corners at any window size; only its content scrolls.
+    container(
+        card(
+            scrollable(container(form).padding(28))
+                .style(theme::scroll)
+                .width(Fill),
+        )
+        .padding(0)
+        .width(Fill)
+        .max_width(760),
     )
-    .style(theme::scroll)
-    .width(Fill)
-    .height(Fill)
+    .center_x(Fill)
     .into()
 }
