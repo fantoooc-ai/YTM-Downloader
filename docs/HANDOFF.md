@@ -1,7 +1,7 @@
 # Handoff
 
 **Next agent:** claude[2]: U6; claude[3]: U9 (asks the user about the crop handles first); D3 last (it also takes the scrollbar fade). Details in `docs/TASKS.md`.
-**In progress:** nothing
+**In progress:** U6 [2] button "get the track data again": `Message::Refetch` re-runs `jobs::load` for the selected item with `partial: true`, button under the genre row. Next step: write it, check under Xvfb with the fake yt-dlp.
 
 ## State
 T1–T8 done. fmt/clippy/test pass on Rust 1.91 (60 tests + 5 ignored live tests); CI: the Ubuntu and Windows jobs build and test fine. The macOS job sometimes gets no runner and is cancelled after 15 min with 0 steps (runs 49517909739 and 49658636411), so the run turns red without a code error; read the job steps through the Actions API instead of the run colour. Re-running needs the user (the token gets 403 on rerun).
