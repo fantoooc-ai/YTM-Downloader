@@ -1,5 +1,6 @@
 use std::fmt;
 
+use iced::time::Instant;
 use iced::widget::{
     button, checkbox, column, container, image, mouse_area, pick_list, progress_bar, row,
     scrollable, space, stack, svg, text, text_editor, text_input,
@@ -848,7 +849,22 @@ fn settings_screen<'a>(state: &'a State, draft: &'a Draft) -> Element<'a, Messag
             .on_press_maybe(can_move.then_some(Message::Place(place)))
             .into()
     };
-    let slider = container(
+    // Cells touch, so the thumb is exactly a third of the width and moves in
+    // thirds; its offset is the eased position 0..2.
+    let position = draft
+        .thumb
+        .interpolate_with(|index| index, state.frame.unwrap_or_else(Instant::now));
+    // A portion of 0 would make the slot take the whole width, so at least 1.
+    let portion = |share: f32| Length::FillPortion(((share * 1000.0).round() as u16).max(1));
+    let thumb = row![
+        space().width(portion(position)),
+        container(space())
+            .style(theme::thumb)
+            .width(portion(1.0))
+            .height(Fill),
+        space().width(portion(2.0 - position)),
+    ];
+    let slider = container(stack![
         row![
             segment(Place::System, icons::settings(), t(Text::StorageSystem)),
             segment(
@@ -857,9 +873,9 @@ fn settings_screen<'a>(state: &'a State, draft: &'a Draft) -> Element<'a, Messag
                 t(Text::StoragePortable)
             ),
             segment(Place::Custom, icons::folder_plus(), t(Text::StorageCustom)),
-        ]
-        .spacing(4),
-    )
+        ],
+        thumb,
+    ])
     .padding(4)
     .style(theme::track);
 
