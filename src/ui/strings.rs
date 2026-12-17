@@ -40,6 +40,8 @@ pub enum Text {
     WindowButtons,
     ClearOnCollection,
     WindowButtonsHint,
+    SmoothScroll,
+    SmoothScrollHint,
     DownloadFolder,
     EmptyFolder,
     Format,
@@ -121,6 +123,11 @@ pub fn text(lang: Lang, key: Text) -> &'static str {
         Text::WindowButtons => (
             "Draw the window buttons in the app",
             "Рисовать кнопки окна в приложении",
+        ),
+        Text::SmoothScroll => ("Smooth scrolling", "Плавная прокрутка"),
+        Text::SmoothScrollHint => (
+            "The lyrics box grows with its text while this is on.",
+            "Пока включено, поле текста песни растёт вместе с текстом.",
         ),
         Text::WindowButtonsHint => (
             "For desktops that give windows no title bar. Drag the top bar to move the window.",

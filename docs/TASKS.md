@@ -11,7 +11,7 @@ Design rule: if how an element should look is not decided here, do not pick. Dra
 
 ## Layout and window
 - **U1** [S] window basics: minimum window size (about 860x560, `window::Settings::min_size`); the root fills the window and only the list and the editor scroll, never the whole page; every panel keeps rounded corners at any size, including the bottom bar. User saw it "like a website scrolled as a page". Check at the minimum and at 1180x780.
-- **U2** [M] scrolling: smooth (eased) wheel scrolling in the list and the editor; scrollbar only visible while the cursor is over the pane or while dragging (fade). iced 0.14 scrolls instantly: check the scrollable source first (`scroll_by` driven by frames is one way). If it cannot be done without forking the widget, tell the user the options.
+- **U2** [M] DONE (claude[2], 2026-12-16). scrolling: smooth (eased) wheel scrolling in the list and the editor; scrollbar only visible while the cursor is over the pane or while dragging (fade). iced 0.14 scrolls instantly: check the scrollable source first (`scroll_by` driven by frames is one way). If it cannot be done without forking the widget, tell the user the options.
 - **U10** [M] DONE (claude[4], 2026-12-16). window dragging on Wayland: some compositors give no title bar. (1) A header area (no buttons added) starts `window::drag` on press and maximises on double click. (2) Setting "draw window buttons in the app" (default off): `decorations: false` plus minimise/maximise/close and edge resizing (`window::drag_resize`). Check the iced 0.14 API names in the source. Wayland cannot be tested in the sandbox (Xvfb is X11): ask the user to test.
 
 ## Behaviour
