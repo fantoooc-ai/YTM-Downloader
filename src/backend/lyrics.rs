@@ -163,9 +163,39 @@ fn pick(records: Vec<Record>, track: &TrackInfo) -> Option<Lyrics> {
     fallback
 }
 
+/// LRC lines start with a timestamp like `[01:23.45]`; tags like `[ar:Name]` do not count.
+pub fn looks_synced(text: &str) -> bool {
+    text.lines().any(|line| {
+        let Some(rest) = line.trim_start().strip_prefix('[') else {
+            return false;
+        };
+        let Some((tag, _)) = rest.split_once(']') else {
+            return false;
+        };
+        let Some((minutes, seconds)) = tag.split_once(':') else {
+            return false;
+        };
+        !minutes.is_empty()
+            && minutes.bytes().all(|b| b.is_ascii_digit())
+            && !seconds.is_empty()
+            && seconds.bytes().all(|b| b.is_ascii_digit() || b == b'.')
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn synced_text_is_recognised() {
+        assert!(looks_synced(
+            "[ar:Someone]\n[00:12.50] first line\n[00:15.00] next"
+        ));
+        assert!(looks_synced("  [1:02.3]x"));
+        assert!(!looks_synced("[ar:Someone]\nplain line\n[Chorus]\nanother"));
+        assert!(!looks_synced("12:30 is a time, [not a stamp]"));
+        assert!(!looks_synced(""));
+    }
 
     fn track() -> TrackInfo {
         TrackInfo {
