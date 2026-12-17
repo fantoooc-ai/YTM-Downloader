@@ -53,6 +53,9 @@ pub struct Settings {
     pub quality: Quality,
     /// `None` follows the system.
     pub language: Option<Lang>,
+    /// Drop the system title bar and draw the window buttons in the app, for
+    /// desktops that give windows no title bar.
+    pub own_window_buttons: bool,
 }
 
 impl Default for Settings {
@@ -65,6 +68,7 @@ impl Default for Settings {
             format: Format::Opus,
             quality: Quality::Best,
             language: None,
+            own_window_buttons: false,
         }
     }
 }

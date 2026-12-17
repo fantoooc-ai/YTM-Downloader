@@ -36,6 +36,8 @@ pub enum Text {
     CustomFolder,
     EmptyCustomFolder,
     ForAll,
+    WindowButtons,
+    WindowButtonsHint,
     DownloadFolder,
     EmptyFolder,
     Format,
@@ -102,6 +104,14 @@ pub fn text(lang: Lang, key: Text) -> &'static str {
             "Папка для настроек и инструментов",
         ),
         Text::EmptyCustomFolder => ("Enter the folder", "Укажите папку"),
+        Text::WindowButtons => (
+            "Draw the window buttons in the app",
+            "Рисовать кнопки окна в приложении",
+        ),
+        Text::WindowButtonsHint => (
+            "For desktops that give windows no title bar. Drag the top bar to move the window.",
+            "Для окружений, где у окна нет заголовка. Окно двигается за верхнюю панель.",
+        ),
         Text::ForAll => ("For all tracks", "Для всех треков"),
         Text::DownloadFolder => ("Download folder", "Папка загрузки"),
         Text::EmptyFolder => ("Enter a download folder", "Укажите папку загрузки"),

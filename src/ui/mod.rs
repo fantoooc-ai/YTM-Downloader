@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use iced::theme::Mode;
 use iced::widget::text_editor;
-use iced::{Size, Task, system};
+use iced::{Size, Task, system, window};
 
 use crate::backend::link::{self, ParseError};
 use crate::backend::lyrics::Lyrics;
@@ -24,6 +24,8 @@ pub struct State {
     storage: Storage,
     system_lang: Lang,
     mode: Mode,
+    /// The system title bar is off and the app draws its own buttons.
+    frameless: bool,
     /// `false` until the first-launch screen is saved.
     configured: bool,
     /// The settings screen is open while this is set.
@@ -158,6 +160,12 @@ pub enum Message {
     OpenSettings,
     SaveSettings,
     CloseSettings,
+    OwnButtons(bool),
+    DragWindow,
+    ToggleMaximize,
+    Minimize,
+    CloseWindow,
+    Resize(window::Direction),
     Link(String),
     Add,
     Resolved(Result<Vec<Entry>, String>),
@@ -188,11 +196,14 @@ pub enum Message {
 }
 
 pub fn run() -> iced::Result {
+    // Known before the window opens, so there is no flash of a title bar.
+    let frameless = settings::load().is_some_and(|(_, settings)| settings.own_window_buttons);
     iced::application(State::new, update, view::view)
         .title(|state: &State| strings::text(state.lang(), Text::AppTitle).to_owned())
         .theme(|state: &State| Some(theme::app(state.mode)))
         .subscription(|_| system::theme_changes().map(Message::SystemMode))
         .window_size(Size::new(1180.0, 780.0))
+        .decorations(!frameless)
         .run()
 }
 
@@ -360,11 +371,13 @@ impl State {
         let configured = loaded.is_some();
         let (storage, settings) = loaded.unwrap_or((Storage::System, Settings::default()));
         let draft = (!configured).then(|| Draft::of(&storage, &settings));
+        let frameless = settings.own_window_buttons;
         let state = Self {
             settings,
             storage,
             system_lang: Lang::system(),
             mode: Mode::None,
+            frameless,
             configured,
             draft,
             link: String::new(),
@@ -465,6 +478,11 @@ impl State {
     }
 }
 
+/// The app has one window.
+fn toggle_decorations() -> Task<Message> {
+    window::oldest().and_then(window::toggle_decorations)
+}
+
 fn update(state: &mut State, message: Message) -> Task<Message> {
     let lang = state.lang();
     match message {
@@ -553,12 +571,29 @@ fn update(state: &mut State, message: Message) -> Task<Message> {
             } else if let Err(e) = settings::save(&storage, &settings) {
                 state.notice = Some(e.to_string());
             } else {
+                let toggle = settings.own_window_buttons != state.frameless;
+                state.frameless = settings.own_window_buttons;
                 state.storage = storage;
                 state.settings = settings;
                 state.configured = true;
                 state.draft = None;
                 state.notice = None;
+                if toggle {
+                    return toggle_decorations();
+                }
             }
+        }
+        Message::OwnButtons(on) => {
+            if let Some(draft) = &mut state.draft {
+                draft.settings.own_window_buttons = on;
+            }
+        }
+        Message::DragWindow => return window::oldest().and_then(window::drag),
+        Message::ToggleMaximize => return window::oldest().and_then(window::toggle_maximize),
+        Message::Minimize => return window::oldest().and_then(|id| window::minimize(id, true)),
+        Message::CloseWindow => return window::oldest().and_then(window::close),
+        Message::Resize(direction) => {
+            return window::oldest().and_then(move |id| window::drag_resize(id, direction));
         }
         Message::Link(link) => state.link = link,
         Message::Add => match link::parse(&state.link) {
