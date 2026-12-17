@@ -569,6 +569,8 @@ fn update(state: &mut State, message: Message) -> Task<Message> {
                 Some(Text::EmptyFolder)
             } else if draft.place == Place::Custom && draft.custom.trim().is_empty() {
                 Some(Text::EmptyCustomFolder)
+            } else if storage != state.storage && (state.working() || state.updating) {
+                Some(Text::StorageBusy)
             } else {
                 None
             };

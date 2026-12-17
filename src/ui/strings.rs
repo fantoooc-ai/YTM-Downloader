@@ -33,6 +33,7 @@ pub enum Text {
     StorageSystem,
     StoragePortable,
     StorageCustom,
+    StorageBusy,
     CustomFolder,
     EmptyCustomFolder,
     ForAll,
@@ -99,6 +100,10 @@ pub fn text(lang: Lang, key: Text) -> &'static str {
         Text::StorageSystem => ("System folders", "Системные папки"),
         Text::StoragePortable => ("Next to the program", "Рядом с программой"),
         Text::StorageCustom => ("Custom folder", "Своя папка"),
+        Text::StorageBusy => (
+            "The storage location can't change while tools are installed or tracks are loading.",
+            "Место хранения нельзя менять, пока ставятся инструменты или загружаются треки.",
+        ),
         Text::CustomFolder => (
             "Folder for settings and tools",
             "Папка для настроек и инструментов",
