@@ -622,11 +622,20 @@ fn editor(state: &State) -> Element<'_, Message> {
     }
 
     let status = match &item.lyrics_status {
-        LyricsStatus::Idle | LyricsStatus::Found { synced: false } => String::new(),
         LyricsStatus::Searching => t(Text::Searching).to_owned(),
-        LyricsStatus::Found { synced: true } => t(Text::Synced).to_owned(),
         LyricsStatus::NotFound => t(Text::NotFound).to_owned(),
         LyricsStatus::Failed(error) => error.clone(),
+        // Judged from the text itself, so a hand-edited text is labelled right too.
+        LyricsStatus::Idle | LyricsStatus::Found { .. } => {
+            let text = item.lyrics.text();
+            if text.trim().is_empty() {
+                String::new()
+            } else if crate::backend::lyrics::looks_synced(&text) {
+                t(Text::Synced).to_owned()
+            } else {
+                t(Text::PlainOnly).to_owned()
+            }
+        }
     };
     let search = editable && item.lyrics_status != LyricsStatus::Searching;
     let source = |name: &'static str, provider| {
