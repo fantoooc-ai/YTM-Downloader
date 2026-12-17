@@ -338,7 +338,7 @@ fn header(state: &State) -> Element<'_, Message> {
         language_pick(state.lang(), state.settings.language),
         pill(t(Text::CheckUpdates), theme::glass)
             .on_press_maybe(idle.then_some(Message::CheckUpdates)),
-        pill(t(Text::Settings), theme::glass).on_press_maybe(idle.then_some(Message::OpenSettings)),
+        pill(t(Text::Settings), theme::glass).on_press(Message::OpenSettings),
     ]
     .spacing(10)
     .align_y(Center);
@@ -773,6 +773,7 @@ fn settings_screen<'a>(state: &'a State, draft: &'a Draft) -> Element<'a, Messag
         text(dirs.join("\n")).size(12).style(theme::muted)
     };
 
+    let can_move = !state.working() && !state.updating;
     let segment = |place: Place, icon: svg::Handle, label: &'static str| -> Element<'a, Message> {
         let active = draft.place == place;
         let content = row![
@@ -788,7 +789,7 @@ fn settings_screen<'a>(state: &'a State, draft: &'a Draft) -> Element<'a, Messag
             .padding([10, 14])
             .width(Fill)
             .style(theme::segment(draft.place == place))
-            .on_press(Message::Place(place))
+            .on_press_maybe(can_move.then_some(Message::Place(place)))
             .into()
     };
     let slider = container(
@@ -809,12 +810,25 @@ fn settings_screen<'a>(state: &'a State, draft: &'a Draft) -> Element<'a, Messag
     let place: Element<'a, Message> = match draft.place {
         Place::System => folders(crate::settings::Storage::System).into(),
         Place::Portable => folders(crate::settings::Storage::Portable).into(),
-        Place::Custom => text_input(t(Text::CustomFolder), &draft.custom)
-            .size(14)
-            .on_input(Message::CustomDir)
-            .padding(10)
-            .style(theme::input)
-            .into(),
+        Place::Custom => {
+            let input = text_input(t(Text::CustomFolder), &draft.custom)
+                .size(14)
+                .padding(10)
+                .style(theme::input);
+            if can_move {
+                input.on_input(Message::CustomDir).into()
+            } else {
+                input.into()
+            }
+        }
+    };
+    let busy: Element<'a, Message> = if can_move {
+        space().into()
+    } else {
+        text(t(Text::StorageBusy))
+            .size(12)
+            .style(theme::muted)
+            .into()
     };
 
     let settings = &draft.settings;
@@ -845,7 +859,10 @@ fn settings_screen<'a>(state: &'a State, draft: &'a Draft) -> Element<'a, Messag
 
     let form = column![
         text(t(Text::Settings)).size(18),
-        field(t(Text::StorageLabel), column![slider, place].spacing(10)),
+        field(
+            t(Text::StorageLabel),
+            column![slider, place, busy].spacing(10)
+        ),
         field(
             t(Text::DownloadFolder),
             text_input("", &settings.download_dir)
