@@ -461,11 +461,15 @@ fn list_row<'a>(state: &'a State, item: &'a Item) -> Element<'a, Message> {
     ]
     .spacing(2)
     .width(Fill);
-    if let Status::Working(Stage::Downloading(Some(percent))) = item.status {
+    if let Status::Working(Stage::Downloading(Some(_))) = item.status {
         info = info.push(
-            progress_bar(0.0..=100.0, f32::from(percent))
-                .girth(3)
-                .style(theme::bar),
+            progress_bar(
+                0.0..=100.0,
+                item.progress
+                    .interpolate_with(|shown| shown, state.frame.unwrap_or_else(Instant::now)),
+            )
+            .girth(3)
+            .style(theme::bar),
         );
     }
     let selected = state.selected == Some(id);
