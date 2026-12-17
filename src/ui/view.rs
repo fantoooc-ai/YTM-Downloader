@@ -1,10 +1,10 @@
 use std::fmt;
 
 use iced::widget::{
-    button, checkbox, column, container, image, pick_list, progress_bar, row, scrollable, space,
-    svg, text, text_editor, text_input,
+    button, checkbox, column, container, image, mouse_area, pick_list, progress_bar, row,
+    scrollable, space, stack, svg, text, text_editor, text_input,
 };
-use iced::{Center, Element, Fill};
+use iced::{Center, Element, Fill, Length, mouse, window};
 
 use crate::backend::ytdlp::{Format, Quality};
 
@@ -190,6 +190,10 @@ fn language_pick<'a>(ui: Lang, selected: Option<Lang>) -> Element<'a, Message> {
 
 pub(super) fn view(state: &State) -> Element<'_, Message> {
     let body: Element<'_, Message> = match &state.draft {
+        Some(draft) if state.frameless => column![title_bar(state), settings_screen(state, draft)]
+            .spacing(14)
+            .height(Fill)
+            .into(),
         Some(draft) => settings_screen(state, draft),
         None => column![
             header(state),
@@ -201,18 +205,130 @@ pub(super) fn view(state: &State) -> Element<'_, Message> {
         .spacing(14)
         .into(),
     };
-    container(body)
+    let page = container(body)
         .padding(20)
         .width(Fill)
         .height(Fill)
-        .style(theme::backdrop)
+        .style(theme::backdrop);
+    if state.frameless {
+        stack![page, resize_edges()].into()
+    } else {
+        page.into()
+    }
+}
+
+/// Minimise, maximise and close, for a window without a system title bar.
+fn window_buttons<'a>() -> Element<'a, Message> {
+    let button = |label: &'static str, message| {
+        iced::widget::button(text(label).size(15).center())
+            .width(34)
+            .padding([4, 0])
+            .style(theme::ghost)
+            .on_press(message)
+    };
+    row![
+        button("–", Message::Minimize),
+        button("□", Message::ToggleMaximize),
+        button("×", Message::CloseWindow),
+    ]
+    .spacing(2)
+    .into()
+}
+
+/// Pressing it moves the window; a double click maximises.
+fn draggable<'a>(bar: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
+    mouse_area(bar)
+        .on_press(Message::DragWindow)
+        .on_double_click(Message::ToggleMaximize)
         .into()
+}
+
+/// The top bar of the settings screen when it has no header of its own.
+fn title_bar(state: &State) -> Element<'_, Message> {
+    let title = text(strings::text(state.lang(), Text::AppTitle)).size(16);
+    draggable(
+        row![title, space().width(Fill), window_buttons()]
+            .spacing(10)
+            .align_y(Center),
+    )
+}
+
+/// Invisible strips along the window edges that start a resize.
+fn resize_edges<'a>() -> Element<'a, Message> {
+    const EDGE: u32 = 5;
+    const CORNER: u32 = 12;
+    let zone = |width: Length, height: Length, direction, interaction| {
+        mouse_area(space().width(width).height(height))
+            .on_press(Message::Resize(direction))
+            .interaction(interaction)
+    };
+    let (c, e) = (Length::Fixed(CORNER as f32), Length::Fixed(EDGE as f32));
+    column![
+        row![
+            zone(
+                c,
+                c,
+                window::Direction::NorthWest,
+                mouse::Interaction::ResizingDiagonallyDown
+            ),
+            zone(
+                Fill,
+                e,
+                window::Direction::North,
+                mouse::Interaction::ResizingVertically
+            ),
+            zone(
+                c,
+                c,
+                window::Direction::NorthEast,
+                mouse::Interaction::ResizingDiagonallyUp
+            ),
+        ],
+        row![
+            zone(
+                e,
+                Fill,
+                window::Direction::West,
+                mouse::Interaction::ResizingHorizontally
+            ),
+            space().width(Fill),
+            zone(
+                e,
+                Fill,
+                window::Direction::East,
+                mouse::Interaction::ResizingHorizontally
+            ),
+        ]
+        .height(Fill),
+        row![
+            zone(
+                c,
+                c,
+                window::Direction::SouthWest,
+                mouse::Interaction::ResizingDiagonallyUp
+            ),
+            zone(
+                Fill,
+                e,
+                window::Direction::South,
+                mouse::Interaction::ResizingVertically
+            ),
+            zone(
+                c,
+                c,
+                window::Direction::SouthEast,
+                mouse::Interaction::ResizingDiagonallyDown
+            ),
+        ]
+        .align_y(iced::Bottom),
+    ]
+    .into()
 }
 
 fn header(state: &State) -> Element<'_, Message> {
     let t = |key| strings::text(state.lang(), key);
     let idle = !state.working() && !state.updating;
-    row![
+    let bar = row![
         text(t(Text::AppTitle)).size(16),
         space().width(Fill),
         language_pick(state.lang(), state.settings.language),
@@ -221,8 +337,11 @@ fn header(state: &State) -> Element<'_, Message> {
         pill(t(Text::Settings), theme::glass).on_press_maybe(idle.then_some(Message::OpenSettings)),
     ]
     .spacing(10)
-    .align_y(Center)
-    .into()
+    .align_y(Center);
+    if state.frameless {
+        return draggable(bar.push(window_buttons()));
+    }
+    draggable(bar)
 }
 
 fn link_bar(state: &State) -> Element<'_, Message> {
@@ -723,6 +842,18 @@ fn settings_screen<'a>(state: &'a State, draft: &'a Draft) -> Element<'a, Messag
         ),
         sound,
         field(t(Text::Language), language_pick(lang, settings.language)),
+        column![
+            checkbox(settings.own_window_buttons)
+                .label(t(Text::WindowButtons))
+                .size(18)
+                .text_size(13)
+                .style(theme::check)
+                .on_toggle(Message::OwnButtons),
+            text(t(Text::WindowButtonsHint))
+                .size(12)
+                .style(theme::muted),
+        ]
+        .spacing(4),
         buttons,
         text(state.notice.clone().unwrap_or_default()).style(theme::danger_text),
     ]
