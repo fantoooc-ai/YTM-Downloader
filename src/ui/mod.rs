@@ -38,6 +38,8 @@ pub struct State {
     draft: Option<Draft>,
     link: String,
     notice: Option<String>,
+    /// 0 to 1 while a new notice fades in.
+    notice_fade: Animation<f32>,
     /// A tool being downloaded, with its percentage.
     tool: Option<(&'static str, Option<u8>)>,
     items: Vec<Item>,
@@ -122,6 +124,8 @@ struct Item {
     lyrics_status: LyricsStatus,
     /// The shown percent of the download, eased toward the reported one.
     progress: Animation<f32>,
+    /// 0 to 1 when the row has just been added.
+    appear: Animation<f32>,
     status: Status,
 }
 
@@ -346,9 +350,13 @@ impl Item {
             progress: Animation::new(0.0)
                 .duration(Duration::from_millis(250))
                 .easing(Easing::EaseOutCubic),
+            appear: Animation::new(0.0)
+                .duration(Duration::from_millis(200))
+                .easing(Easing::EaseOutCubic),
             status: Status::Idle,
         };
         item.fill_fields();
+        item.appear.go_mut(1.0, Instant::now());
         item
     }
 
@@ -437,6 +445,9 @@ impl State {
             draft,
             link: String::new(),
             notice: None,
+            notice_fade: Animation::new(1.0)
+                .duration(Duration::from_millis(180))
+                .easing(Easing::EaseOutCubic),
             tool: None,
             items: Vec::new(),
             selected: None,
@@ -455,10 +466,11 @@ impl State {
     fn gliding(&self) -> bool {
         let now = self.frame.unwrap_or_else(Instant::now);
         self.glides.iter().any(smooth::Glide::moving)
+            || self.notice_fade.is_animating(now)
             || self
                 .items
                 .iter()
-                .any(|item| item.progress.is_animating(now))
+                .any(|item| item.progress.is_animating(now) || item.appear.is_animating(now))
             || self
                 .draft
                 .as_ref()
@@ -555,7 +567,21 @@ fn toggle_decorations() -> Task<Message> {
     window::oldest().and_then(window::toggle_decorations)
 }
 
+/// Starts the fade of a notice that just changed, then does the real work.
 fn update(state: &mut State, message: Message) -> Task<Message> {
+    let before = state.notice.clone();
+    let task = handle(state, message);
+    if state.notice.is_some() && state.notice != before {
+        state.notice_fade = Animation::new(0.0)
+            .duration(Duration::from_millis(180))
+            .easing(Easing::EaseOutCubic);
+        state.notice_fade.go_mut(1.0, Instant::now());
+        state.frame.get_or_insert_with(Instant::now);
+    }
+    task
+}
+
+fn handle(state: &mut State, message: Message) -> Task<Message> {
     let lang = state.lang();
     match message {
         Message::Place(place) => {
