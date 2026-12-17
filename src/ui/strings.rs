@@ -38,6 +38,7 @@ pub enum Text {
     EmptyCustomFolder,
     ForAll,
     WindowButtons,
+    ClearOnCollection,
     WindowButtonsHint,
     DownloadFolder,
     EmptyFolder,
@@ -112,6 +113,10 @@ pub fn text(lang: Lang, key: Text) -> &'static str {
             "Папка для настроек и инструментов",
         ),
         Text::EmptyCustomFolder => ("Enter the folder", "Укажите папку"),
+        Text::ClearOnCollection => (
+            "Replace the list when an album or playlist is opened",
+            "Заменять список, когда открыт альбом или плейлист",
+        ),
         Text::WindowButtons => (
             "Draw the window buttons in the app",
             "Рисовать кнопки окна в приложении",

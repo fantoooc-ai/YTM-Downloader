@@ -54,7 +54,7 @@ export PATH=/usr/lib/rust-1.91/bin:$PATH
 - music.youtube.com, open.spotify.com, lrclib.net were unreachable: test parsers on fixtures; live tests are done by the user (or ask them to allow the domains in network settings).
 
 ## GUI check in the sandbox
-`cargo build`, then `scripts/gui-test.sh 'click 64 352; shot a'` (see the header of the script). It uses a fake yt-dlp, so it covers the UI and the tag writing, not YouTube.
+`cargo build`, then `PRESET=1 scripts/gui-test.sh 'click 400 85; shot a'` (PRESET=1 skips the first-run screen, so button positions do not depend on its height) (see the header of the script). It uses a fake yt-dlp, so it covers the UI and the tag writing, not YouTube.
 
 ## Technical notes
 - yt-dlp needs a JS runtime (Deno) plus yt-dlp-ejs for YouTube since 2025.11.12; official executables bundle ejs. https://github.com/yt-dlp/yt-dlp/issues/15012

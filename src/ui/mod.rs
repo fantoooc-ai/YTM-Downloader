@@ -161,6 +161,7 @@ pub enum Message {
     SaveSettings,
     CloseSettings,
     OwnButtons(bool),
+    ClearOnCollection(bool),
     DragWindow,
     ToggleMaximize,
     CheckAll(bool),
@@ -593,6 +594,11 @@ fn update(state: &mut State, message: Message) -> Task<Message> {
                 }
             }
         }
+        Message::ClearOnCollection(on) => {
+            if let Some(draft) = &mut state.draft {
+                draft.settings.clear_on_collection = on;
+            }
+        }
         Message::OwnButtons(on) => {
             if let Some(draft) = &mut state.draft {
                 draft.settings.own_window_buttons = on;
@@ -625,6 +631,15 @@ fn update(state: &mut State, message: Message) -> Task<Message> {
                     state.notice = Some(strings::text(lang, Text::NothingFound).to_owned());
                 }
                 Ok(entries) => {
+                    // More than one track means an album or playlist. A running
+                    // download keeps its list.
+                    if state.settings.clear_on_collection
+                        && entries.len() > 1
+                        && state.downloading.is_none()
+                    {
+                        state.items.clear();
+                        state.selected = None;
+                    }
                     let mut requests = Vec::new();
                     for entry in entries {
                         let id = state.next_id;
