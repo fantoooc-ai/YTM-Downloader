@@ -1,7 +1,7 @@
 # Handoff
 
 **Next agent:** claude[2]: U1, U2, U6, and at the same time claude[1]: U3, U4, U5, U7 (different areas, rebase before every push); then claude[3]: U9 (asks the user about the crop handles first); D3 last. Details in `docs/TASKS.md`.
-**In progress:** nothing.
+**In progress:** U1 [2] window basics (min size, root fills the window, only list and editor scroll, rounded panels at any size). Next step: look at view.rs root layout, set `min_size`, check at 860x560 and 1180x780.
 
 ## State
 T1–T8 done. fmt/clippy/test pass on Rust 1.91 (60 tests + 5 ignored live tests); CI: the Ubuntu and Windows jobs build and test fine. The macOS job sometimes gets no runner and is cancelled after 15 min with 0 steps (runs 49517909739 and 49658636411), so the run turns red without a code error; read the job steps through the Actions API instead of the run colour. Re-running needs the user (the token gets 403 on rerun).
