@@ -25,12 +25,10 @@ Design rule: if how an element should look is not decided here, do not pick. Dra
 - **U8** [M] DONE (claude[3], 2026-12-16). backend: `cover::prepare(data, crop)` with `Crop::{None, CenterSquare, Rect{x,y,w,h} normalised 0..1}`; today it takes `square: bool`. Keep behaviour, add tests.
 - **U9** [L] crop UI (after U8): the user crops freely. Image with a movable and resizable rectangle (drag corners, edges, body), presets Square / Original / Free, live preview in the editor, applied when the file is written. The look of the handles is open: 3 variants, ask the user.
 
-## Files
-- **U11** [M] PCManFM shows no thumbnail for the downloaded files. Find out why: Opus (Ogg) stores the picture as METADATA_BLOCK_PICTURE, many thumbnailers read only ID3 (MP3), MP4 `covr` (M4A) or FLAC pictures; try `ffmpegthumbnailer`/tumbler in the sandbox (apt) on a file from each format; also ask the user which format they tried, whether MP3 files tagged by other programs show a cover, and which thumbnailer is installed. Fix what is in our hands (tag layout, extra `cover.jpg`, a setting) and write the finding in HANDOFF.
 
 ## Suggested split (each agent re-checks its own budget first)
 - claude[1]: D1, then U3, U4, U5, U7; D2 if tokens remain after the user's pick.
 - claude[2]: U1, U2, U6.
 - claude[3]: U8, then U9 only with a full budget.
-- claude[4]: U10, U11.
+- claude[4]: U10 (done). U11 (PCManFM thumbnails) was dropped by the user.
 - D2, then D3: whoever is launched right after the user has chosen the direction and has the biggest budget.
