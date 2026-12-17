@@ -480,13 +480,19 @@ pub fn check(theme: &Theme, status: checkbox::Status) -> checkbox::Style {
     }
 }
 
+/// The scrollbar shows only while the cursor is over the pane or it is dragged.
 pub fn scroll(theme: &Theme, status: scrollable::Status) -> scrollable::Style {
     let t = tone(theme);
     let mut style = scrollable::default(theme, status);
+    let shown = !matches!(status, scrollable::Status::Active { .. });
     for rail in [&mut style.vertical_rail, &mut style.horizontal_rail] {
         rail.background = None;
         rail.border = Border::default();
-        rail.scroller.background = Background::Color(t.field_border);
+        rail.scroller.background = Background::Color(if shown {
+            t.field_border
+        } else {
+            Color::TRANSPARENT
+        });
         rail.scroller.border = rounded(Color::TRANSPARENT, 0.0, 4.0);
     }
     style
