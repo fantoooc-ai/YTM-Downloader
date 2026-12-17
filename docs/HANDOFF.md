@@ -1,7 +1,7 @@
 # Handoff
 
 **Next agent:** claude[2]: U6, then U2 smooth scrolling once the user answers; claude[1]: U3, U4, U5, U7 (if not done yet; rebase before every push); claude[3]: U9 (asks the user about the crop handles first); D3 last. Details in `docs/TASKS.md`.
-**In progress:** nothing. U2 is half done: waiting for the user's answer on smooth wheel scrolling (options in the log below).
+**In progress:** U2 [2] smooth wheel scrolling, option A (wrapper widget) behind a setting `smooth_scroll` (user: "make a switch if it is not costly"). Next step: setting + settings checkbox, `src/ui/smooth.rs` wrapper, glide state, frames subscription.
 
 ## State
 T1–T8 done. fmt/clippy/test pass on Rust 1.91 (60 tests + 5 ignored live tests); CI: the Ubuntu and Windows jobs build and test fine. The macOS job sometimes gets no runner and is cancelled after 15 min with 0 steps (runs 49517909739 and 49658636411), so the run turns red without a code error; read the job steps through the Actions API instead of the run colour. Re-running needs the user (the token gets 403 on rerun).
