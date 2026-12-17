@@ -56,8 +56,13 @@ pub struct Settings {
     /// Drop the system title bar and draw the window buttons in the app, for
     /// desktops that give windows no title bar.
     pub own_window_buttons: bool,
+<<<<<<< HEAD
     /// A link to an album or playlist replaces the list instead of adding to it.
     pub clear_on_collection: bool,
+=======
+    /// Eased wheel scrolling in the list and the editor.
+    pub smooth_scroll: bool,
+>>>>>>> 82d2908 (<claude[2]> wip: U2 smooth scrolling wired)
 }
 
 impl Default for Settings {
@@ -71,7 +76,11 @@ impl Default for Settings {
             quality: Quality::Best,
             language: None,
             own_window_buttons: false,
+<<<<<<< HEAD
             clear_on_collection: true,
+=======
+            smooth_scroll: true,
+>>>>>>> 82d2908 (<claude[2]> wip: U2 smooth scrolling wired)
         }
     }
 }

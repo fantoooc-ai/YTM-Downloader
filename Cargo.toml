@@ -5,7 +5,7 @@ edition = "2024"
 
 [dependencies]
 dirs = "7.0.0"
-iced = { version = "0.14.0", features = ["image-without-codecs", "svg"] }
+iced = { version = "0.14.0", features = ["image-without-codecs", "svg", "advanced"] }
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 lofty = "0.26.0"
 serde = { version = "1.0.230", features = ["derive"] }

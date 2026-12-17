@@ -10,6 +10,7 @@ use crate::backend::ytdlp::{Format, Quality};
 
 use super::icons;
 use super::jobs::{Provider, Stage};
+use super::smooth::{self, Pane};
 use super::strings::{self, Lang, Text};
 use super::theme;
 use super::{Draft, Field, Item, LyricsStatus, Message, Place, Spotify, State, Status};
@@ -504,6 +505,7 @@ fn list(state: &State) -> Element<'_, Message> {
         .center_y(Fill)
         .into()
     } else {
+<<<<<<< HEAD
         let t = |key| strings::text(state.lang(), key);
         let small = |label: &'static str,
                      style: fn(&iced::Theme, button::Status) -> button::Style| {
@@ -524,6 +526,15 @@ fn list(state: &State) -> Element<'_, Message> {
         ]
         .spacing(8)
         .into()
+=======
+        glide(
+            state,
+            Pane::List,
+            scrollable(column(state.items.iter().map(|item| list_row(state, item))).spacing(6))
+                .style(theme::scroll)
+                .width(Fill),
+        )
+>>>>>>> 82d2908 (<claude[2]> wip: U2 smooth scrolling wired)
     };
     card(content)
         .padding(10)
@@ -643,9 +654,15 @@ fn editor(state: &State) -> Element<'_, Message> {
     };
     let mut lyrics = text_editor(&item.lyrics)
         .size(14)
-        .height(200)
         .padding(10)
         .style(theme::editor);
+    // With eased scrolling the box takes the wheel from the page, so it grows
+    // with its text instead of scrolling inside.
+    lyrics = if state.settings.smooth_scroll {
+        lyrics.height(Length::Shrink).min_height(200)
+    } else {
+        lyrics.height(200)
+    };
     if editable {
         lyrics = lyrics.on_action(Message::LyricsAction);
     }
@@ -664,13 +681,32 @@ fn editor(state: &State) -> Element<'_, Message> {
         .push(lyrics);
 
     // The padding keeps the scrollbar off the inputs.
-    let scroll = scrollable(container(content).padding([0, 14]))
-        .style(theme::scroll)
-        .width(Fill);
+    let scroll = glide(
+        state,
+        Pane::Editor,
+        scrollable(container(content).padding([0, 14]))
+            .style(theme::scroll)
+            .width(Fill),
+    );
     card(scroll)
         .width(Length::FillPortion(EDITOR_PORTION))
         .height(Fill)
         .into()
+}
+
+/// Eases the wheel on a pane when the setting is on; otherwise the plain scrollable.
+fn glide<'a>(
+    state: &State,
+    pane: Pane,
+    scroll: scrollable::Scrollable<'a, Message>,
+) -> Element<'a, Message> {
+    if !state.settings.smooth_scroll {
+        return scroll.into();
+    }
+    let scroll = scroll
+        .id(pane.id())
+        .on_scroll(move |view| Message::Scrolled(pane, view.absolute_offset().y));
+    smooth::wheel(scroll, move |dy, max| Message::Wheel(pane, dy, max))
 }
 
 fn edit<'a>(
@@ -904,6 +940,16 @@ fn settings_screen<'a>(state: &'a State, draft: &'a Draft) -> Element<'a, Messag
             .text_size(13)
             .style(theme::check)
             .on_toggle(Message::ClearOnCollection),
+        column![
+            checkbox(settings.smooth_scroll)
+                .label(t(Text::SmoothScroll))
+                .size(18)
+                .text_size(13)
+                .style(theme::check)
+                .on_toggle(Message::SmoothScroll),
+            text(t(Text::SmoothScrollHint)).size(12).style(theme::muted),
+        ]
+        .spacing(4),
         column![
             checkbox(settings.own_window_buttons)
                 .label(t(Text::WindowButtons))

@@ -1,5 +1,6 @@
 mod icons;
 mod jobs;
+mod smooth;
 pub mod strings;
 mod theme;
 mod view;
@@ -7,8 +8,11 @@ mod view;
 use std::path::PathBuf;
 
 use iced::theme::Mode;
+use iced::time::Instant;
+use iced::widget::operation::scroll_to;
+use iced::widget::scrollable::AbsoluteOffset;
 use iced::widget::text_editor;
-use iced::{Size, Task, system, window};
+use iced::{Size, Subscription, Task, system, window};
 
 use crate::backend::link::{self, ParseError};
 use crate::backend::lyrics::Lyrics;
@@ -40,6 +44,9 @@ pub struct State {
     resolving: u32,
     downloading: Option<CancelToken>,
     updating: bool,
+    glides: [smooth::Glide; 2],
+    /// Time of the last animation frame, while something glides.
+    frame: Option<Instant>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -156,6 +163,12 @@ pub enum Message {
     ItemFormat(Format),
     ItemQuality(Quality),
     SystemMode(Mode),
+    SmoothScroll(bool),
+    /// The wheel moved a pane: pixels down and the largest offset.
+    Wheel(smooth::Pane, f32, f32),
+    /// A pane scrolled by itself to this offset.
+    Scrolled(smooth::Pane, f32),
+    Frame(Instant),
     Language(Option<Lang>),
     OpenSettings,
     SaveSettings,
@@ -206,7 +219,16 @@ pub fn run() -> iced::Result {
     iced::application(State::new, update, view::view)
         .title(|state: &State| strings::text(state.lang(), Text::AppTitle).to_owned())
         .theme(|state: &State| Some(theme::app(state.mode)))
-        .subscription(|_| system::theme_changes().map(Message::SystemMode))
+        .subscription(|state: &State| {
+            Subscription::batch([
+                system::theme_changes().map(Message::SystemMode),
+                if state.gliding() {
+                    window::frames().map(Message::Frame)
+                } else {
+                    Subscription::none()
+                },
+            ])
+        })
         .window(window::Settings {
             size: Size::new(1180.0, 780.0),
             min_size: Some(MIN_WINDOW),
@@ -398,8 +420,14 @@ impl State {
             resolving: 0,
             downloading: None,
             updating: false,
+            glides: Default::default(),
+            frame: None,
         };
         (state, system::theme().map(Message::SystemMode))
+    }
+
+    fn gliding(&self) -> bool {
+        self.glides.iter().any(smooth::Glide::moving)
     }
 
     fn lang(&self) -> Lang {
@@ -594,11 +622,42 @@ fn update(state: &mut State, message: Message) -> Task<Message> {
                 }
             }
         }
+<<<<<<< HEAD
         Message::ClearOnCollection(on) => {
             if let Some(draft) = &mut state.draft {
                 draft.settings.clear_on_collection = on;
             }
         }
+=======
+        Message::SmoothScroll(on) => {
+            if let Some(draft) = &mut state.draft {
+                draft.settings.smooth_scroll = on;
+            }
+        }
+        Message::Wheel(pane, dy, max) => state.glides[pane as usize].wheel(dy, max),
+        Message::Scrolled(pane, offset) => state.glides[pane as usize].sync(offset),
+        Message::Frame(now) => {
+            let dt = state.frame.map_or(0.016, |last| {
+                now.duration_since(last).as_secs_f32().min(0.05)
+            });
+            state.frame = Some(now);
+            let moves = smooth::Pane::ALL.into_iter().filter_map(|pane| {
+                let y = state.glides[pane as usize].step(dt)?;
+                Some(scroll_to(
+                    pane.id(),
+                    AbsoluteOffset {
+                        x: None,
+                        y: Some(y),
+                    },
+                ))
+            });
+            let tasks: Vec<_> = moves.collect();
+            if !state.gliding() {
+                state.frame = None;
+            }
+            return Task::batch(tasks);
+        }
+>>>>>>> 82d2908 (<claude[2]> wip: U2 smooth scrolling wired)
         Message::OwnButtons(on) => {
             if let Some(draft) = &mut state.draft {
                 draft.settings.own_window_buttons = on;
