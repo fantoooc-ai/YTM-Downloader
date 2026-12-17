@@ -889,6 +889,12 @@ fn settings_screen<'a>(state: &'a State, draft: &'a Draft) -> Element<'a, Messag
         ),
         sound,
         field(t(Text::Language), language_pick(lang, settings.language)),
+        checkbox(settings.clear_on_collection)
+            .label(t(Text::ClearOnCollection))
+            .size(18)
+            .text_size(13)
+            .style(theme::check)
+            .on_toggle(Message::ClearOnCollection),
         column![
             checkbox(settings.own_window_buttons)
                 .label(t(Text::WindowButtons))
