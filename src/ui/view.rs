@@ -504,10 +504,26 @@ fn list(state: &State) -> Element<'_, Message> {
         .center_y(Fill)
         .into()
     } else {
-        scrollable(column(state.items.iter().map(|item| list_row(state, item))).spacing(6))
-            .style(theme::scroll)
-            .width(Fill)
-            .into()
+        let t = |key| strings::text(state.lang(), key);
+        let small = |label: &'static str,
+                     style: fn(&iced::Theme, button::Status) -> button::Style| {
+            button(text(label).size(12)).padding([4, 10]).style(style)
+        };
+        let actions = row![
+            small(t(Text::SelectAll), theme::glass).on_press(Message::CheckAll(true)),
+            small(t(Text::SelectNone), theme::glass).on_press(Message::CheckAll(false)),
+            small(t(Text::RemoveAll), theme::danger)
+                .on_press_maybe(state.downloading.is_none().then_some(Message::RemoveAll)),
+        ]
+        .spacing(6);
+        column![
+            actions,
+            scrollable(column(state.items.iter().map(|item| list_row(state, item))).spacing(6))
+                .style(theme::scroll)
+                .width(Fill)
+        ]
+        .spacing(8)
+        .into()
     };
     card(content)
         .padding(10)
