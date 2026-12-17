@@ -196,6 +196,8 @@ pub enum Message {
     CoverLoaded(u64, Result<CoverData, String>),
     LyricsAction(text_editor::Action),
     FetchLyrics(Provider),
+    /// Replace the details and the cover with what the source says now.
+    Refetch,
     LyricsFetched(u64, Result<Option<Lyrics>, String>),
     Search,
     Matched(u64, Result<Vec<Candidate>, String>),
@@ -793,6 +795,26 @@ fn update(state: &mut State, message: Message) -> Task<Message> {
         Message::LyricsAction(action) => {
             if let Some(item) = state.selected_mut() {
                 item.lyrics.perform(action);
+            }
+        }
+        Message::Refetch => {
+            let base = state.base();
+            if let Some(item) = state.selected_mut()
+                && !item.loading
+                && !item.busy()
+            {
+                item.loading = true;
+                if matches!(item.status, Status::Failed(_)) {
+                    item.status = Status::Idle;
+                }
+                let entry = Entry {
+                    track: item.track.clone(),
+                    spotify: item.spotify.as_ref().map(|s| s.source.clone()),
+                    album: item.album.clone(),
+                    number: item.number,
+                    partial: true,
+                };
+                return jobs::load(base, vec![(item.id, entry)]);
             }
         }
         Message::FetchLyrics(provider) => {
