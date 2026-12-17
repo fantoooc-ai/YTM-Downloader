@@ -18,7 +18,7 @@ Design rule: if how an element should look is not decided here, do not pick. Dra
 - **U3** [S] settings must be reachable while yt-dlp is being installed or updated (now blocked by `state.updating` and `working()` in view.rs/mod.rs). Only the storage location control is disabled in that time, with a one-line note; the rest stays editable.
 - **U4** [S] list buttons in the list panel: select all, deselect all, remove all (remove is disabled while a download runs).
 - **U5** [S] new link: when a link resolves to an album or playlist, clear the current list first (not while a download runs); a single track is appended. Setting `clear_on_collection`, default on, in the settings screen (serde default, so old settings load).
-- **U6** [S] button "get the track data again" in the editor: re-runs the detail lookup (`jobs::details` for YouTube, Spotify fetch for Spotify) and replaces title, artists, album, year, number, genre and cover with the source's; lyrics stay.
+- **U6** [S] DONE (claude[2], 2026-12-16). button "get the track data again" in the editor: re-runs the detail lookup (`jobs::details` for YouTube, Spotify fetch for Spotify) and replaces title, artists, album, year, number, genre and cover with the source's; lyrics stay.
 - **U7** [S] lyrics: show next to "Text" whether it is synced ("Synced (LRC)") or plain only ("Plain text, no timestamps"); the backend already has `Lyrics.synced`; for hand-edited text detect `[mm:ss.xx]` lines.
 
 ## Cover

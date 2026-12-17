@@ -595,6 +595,7 @@ fn editor(state: &State) -> Element<'_, Message> {
             edit(t(Text::Genre), Field::Genres, &item.fields.genres, editable),
         ]
         .spacing(10),
+        pill(t(Text::Refetch), theme::glass).on_press_maybe(editable.then_some(Message::Refetch)),
     ]
     .spacing(10)
     .width(Fill);
