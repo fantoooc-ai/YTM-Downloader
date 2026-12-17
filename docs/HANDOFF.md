@@ -1,7 +1,7 @@
 # Handoff
 
 **Next agent:** claude[3]: U9 (user chose corner brackets for the crop frame). claude[1] is on D3. Details in `docs/TASKS.md`.
-**In progress:** D3 animations [claude[1]]. Steps, push after each: (1) animation infra (frames subscription only while animating, `iced::animation::Animation`), (2) sliding thumb of the storage switch, (3) list rows appear/leave and progress easing, (4) scrollbar fade, notices. Done so far: (1) frames hook (`State::gliding` also covers `Draft.thumb: Animation<f32>`), (2) sliding thumb of the storage switch (`theme::thumb`, stack layer, 220 ms ease-out). If cut off: `git log` shows the last wip commit.
+**In progress:** D3 animations [claude[1]]. Steps, push after each: (1) animation infra (frames subscription only while animating, `iced::animation::Animation`), (2) sliding thumb of the storage switch, (3) list rows appear/leave and progress easing, (4) scrollbar fade, notices. Done so far: (1) frames hook (`State::gliding` also covers `Draft.thumb: Animation<f32>`), (2) sliding thumb of the storage switch (`theme::thumb`, stack layer, 220 ms ease-out), (3a) eased progress bar (`Item.progress`). If cut off: `git log` shows the last wip commit.
 
 ## State
 T1–T8 done. fmt/clippy/test pass on Rust 1.91 (60 tests + 5 ignored live tests); CI: the Ubuntu and Windows jobs build and test fine. The macOS job sometimes gets no runner and is cancelled after 15 min with 0 steps (runs 49517909739 and 49658636411), so the run turns red without a code error; read the job steps through the Actions API instead of the run colour. Re-running needs the user (the token gets 403 on rerun).

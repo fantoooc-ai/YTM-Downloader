@@ -120,6 +120,8 @@ struct Item {
     quality: Quality,
     lyrics: text_editor::Content,
     lyrics_status: LyricsStatus,
+    /// The shown percent of the download, eased toward the reported one.
+    progress: Animation<f32>,
     status: Status,
 }
 
@@ -341,6 +343,9 @@ impl Item {
             quality,
             lyrics: text_editor::Content::new(),
             lyrics_status: LyricsStatus::Idle,
+            progress: Animation::new(0.0)
+                .duration(Duration::from_millis(250))
+                .easing(Easing::EaseOutCubic),
             status: Status::Idle,
         };
         item.fill_fields();
@@ -450,6 +455,10 @@ impl State {
     fn gliding(&self) -> bool {
         let now = self.frame.unwrap_or_else(Instant::now);
         self.glides.iter().any(smooth::Glide::moving)
+            || self
+                .items
+                .iter()
+                .any(|item| item.progress.is_animating(now))
             || self
                 .draft
                 .as_ref()
@@ -917,6 +926,9 @@ fn update(state: &mut State, message: Message) -> Task<Message> {
         }
         Message::Stage(id, stage) => {
             if let Some(item) = state.item(id) {
+                if let Stage::Downloading(Some(percent)) = &stage {
+                    item.progress.go_mut(f32::from(*percent), Instant::now());
+                }
                 item.status = Status::Working(stage);
             }
         }
