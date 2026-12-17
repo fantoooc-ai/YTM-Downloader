@@ -505,7 +505,6 @@ fn list(state: &State) -> Element<'_, Message> {
         .center_y(Fill)
         .into()
     } else {
-<<<<<<< HEAD
         let t = |key| strings::text(state.lang(), key);
         let small = |label: &'static str,
                      style: fn(&iced::Theme, button::Status) -> button::Style| {
@@ -520,21 +519,16 @@ fn list(state: &State) -> Element<'_, Message> {
         .spacing(6);
         column![
             actions,
-            scrollable(column(state.items.iter().map(|item| list_row(state, item))).spacing(6))
-                .style(theme::scroll)
-                .width(Fill)
+            glide(
+                state,
+                Pane::List,
+                scrollable(column(state.items.iter().map(|item| list_row(state, item))).spacing(6))
+                    .style(theme::scroll)
+                    .width(Fill),
+            )
         ]
         .spacing(8)
         .into()
-=======
-        glide(
-            state,
-            Pane::List,
-            scrollable(column(state.items.iter().map(|item| list_row(state, item))).spacing(6))
-                .style(theme::scroll)
-                .width(Fill),
-        )
->>>>>>> 82d2908 (<claude[2]> wip: U2 smooth scrolling wired)
     };
     card(content)
         .padding(10)

@@ -622,13 +622,11 @@ fn update(state: &mut State, message: Message) -> Task<Message> {
                 }
             }
         }
-<<<<<<< HEAD
         Message::ClearOnCollection(on) => {
             if let Some(draft) = &mut state.draft {
                 draft.settings.clear_on_collection = on;
             }
         }
-=======
         Message::SmoothScroll(on) => {
             if let Some(draft) = &mut state.draft {
                 draft.settings.smooth_scroll = on;
@@ -657,7 +655,6 @@ fn update(state: &mut State, message: Message) -> Task<Message> {
             }
             return Task::batch(tasks);
         }
->>>>>>> 82d2908 (<claude[2]> wip: U2 smooth scrolling wired)
         Message::OwnButtons(on) => {
             if let Some(draft) = &mut state.draft {
                 draft.settings.own_window_buttons = on;
