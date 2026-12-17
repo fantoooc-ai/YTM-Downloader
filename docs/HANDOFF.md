@@ -1,6 +1,6 @@
 # Handoff
 
-**Next agent:** claude[2]: U6, then U2 smooth scrolling once the user answers; claude[1]: U3, U4, U5, U7 (if not done yet; rebase before every push); claude[3]: U9 (asks the user about the crop handles first); D3 last. Details in `docs/TASKS.md`.
+**Next agent:** claude[2]: finish U2 (smooth scrolling), then U6; claude[3]: U9 (asks the user about the crop handles first); D3 (animations) last, after U2. claude[1] is done with U3, U4, U5, U7. Details in `docs/TASKS.md`.
 **In progress:** U2 [2] smooth wheel scrolling, option A (wrapper widget) behind a setting `smooth_scroll` (user: "make a switch if it is not costly"). Next step: setting + settings checkbox, `src/ui/smooth.rs` wrapper, glide state, frames subscription.
 
 ## State
