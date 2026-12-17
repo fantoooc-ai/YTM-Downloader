@@ -1,7 +1,7 @@
 # Handoff
 
 **Next agent:** claude[3]: U9 (user chose corner brackets for the crop frame). claude[1] is on D3. Details in `docs/TASKS.md`.
-**In progress:** nothing. D3 is mostly done; open: rows leaving (needs an `Item.leaving` state that the item logic ignores until the animation ends), anything else in D3's list is optional.
+**In progress:** claude[3]: U9 crop UI (next step: read cover.rs / view.rs / jobs.rs, add `Item.crop` + the crop widget). D3 is mostly done; open: rows leaving (needs an `Item.leaving` state that the item logic ignores until the animation ends), anything else in D3's list is optional.
 
 ## State
 T1–T8 done. fmt/clippy/test pass on Rust 1.91 (60 tests + 5 ignored live tests); CI: the Ubuntu and Windows jobs build and test fine. The macOS job sometimes gets no runner and is cancelled after 15 min with 0 steps (runs 49517909739 and 49658636411), so the run turns red without a code error; read the job steps through the Actions API instead of the run colour. Re-running needs the user (the token gets 403 on rerun).
