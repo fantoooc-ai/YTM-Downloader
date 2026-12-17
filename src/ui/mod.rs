@@ -163,6 +163,8 @@ pub enum Message {
     OwnButtons(bool),
     DragWindow,
     ToggleMaximize,
+    CheckAll(bool),
+    RemoveAll,
     Minimize,
     CloseWindow,
     Resize(window::Direction),
@@ -663,6 +665,17 @@ fn update(state: &mut State, message: Message) -> Task<Message> {
         Message::Check(id, checked) => {
             if let Some(item) = state.item(id) {
                 item.checked = checked;
+            }
+        }
+        Message::CheckAll(checked) => {
+            for item in &mut state.items {
+                item.checked = checked;
+            }
+        }
+        Message::RemoveAll => {
+            if state.downloading.is_none() {
+                state.items.clear();
+                state.selected = None;
             }
         }
         Message::Remove(id) => {
