@@ -189,6 +189,17 @@ pub fn track(theme: &Theme) -> container::Style {
     }
 }
 
+/// The sliding thumb of the segmented control: tinted with the accent and
+/// outlined by a thin accent line.
+pub fn thumb(theme: &Theme) -> container::Style {
+    let t = tone(theme);
+    container::Style {
+        background: Some(Background::Color(t.accent.scale_alpha(0.22))),
+        border: rounded(t.accent.scale_alpha(0.7), 1.0, THUMB_RADIUS),
+        ..container::Style::default()
+    }
+}
+
 /// A quiet panel inside a card.
 pub fn inset(theme: &Theme) -> container::Style {
     let t = tone(theme);
@@ -349,11 +360,10 @@ pub fn row_item(selected: bool) -> impl Fn(&Theme, button::Status) -> button::St
 pub fn segment(active: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
     move |theme, status| {
         let t = tone(theme);
+        // The thumb itself is a separate layer that slides (see `thumb`).
         if active {
             return button::Style {
-                background: Some(Background::Color(t.accent.scale_alpha(0.22))),
                 text_color: segment_ink(&t, true),
-                border: rounded(t.accent.scale_alpha(0.7), 1.0, THUMB_RADIUS),
                 ..button_base(THUMB_RADIUS)
             };
         }

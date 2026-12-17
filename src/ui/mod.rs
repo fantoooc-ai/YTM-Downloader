@@ -6,7 +6,9 @@ mod theme;
 mod view;
 
 use std::path::PathBuf;
+use std::time::Duration;
 
+use iced::animation::{Animation, Easing};
 use iced::theme::Mode;
 use iced::time::Instant;
 use iced::widget::operation::scroll_to;
@@ -56,9 +58,21 @@ pub enum Place {
     Custom,
 }
 
+impl Place {
+    fn index(self) -> f32 {
+        match self {
+            Place::System => 0.0,
+            Place::Portable => 1.0,
+            Place::Custom => 2.0,
+        }
+    }
+}
+
 /// The settings screen before it is saved.
 struct Draft {
     place: Place,
+    /// Where the thumb of the storage switch is: 0, 1 or 2, eased.
+    thumb: Animation<f32>,
     custom: String,
     settings: Settings,
 }
@@ -72,6 +86,9 @@ impl Draft {
         };
         Self {
             place,
+            thumb: Animation::new(place.index())
+                .duration(Duration::from_millis(220))
+                .easing(Easing::EaseOutCubic),
             custom,
             settings: settings.clone(),
         }
@@ -428,8 +445,15 @@ impl State {
         (state, system::theme().map(Message::SystemMode))
     }
 
+    /// Something moves, so frames are wanted. Time is the last drawn frame, so
+    /// the final frame is drawn before the animation counts as over.
     fn gliding(&self) -> bool {
+        let now = self.frame.unwrap_or_else(Instant::now);
         self.glides.iter().any(smooth::Glide::moving)
+            || self
+                .draft
+                .as_ref()
+                .is_some_and(|draft| draft.thumb.is_animating(now))
     }
 
     fn lang(&self) -> Lang {
@@ -528,6 +552,7 @@ fn update(state: &mut State, message: Message) -> Task<Message> {
         Message::Place(place) => {
             if let Some(draft) = &mut state.draft {
                 draft.place = place;
+                draft.thumb.go_mut(place.index(), Instant::now());
             }
         }
         Message::CustomDir(dir) => {
