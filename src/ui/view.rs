@@ -5,7 +5,7 @@ use iced::widget::{
     button, checkbox, column, container, image, mouse_area, pick_list, progress_bar, row,
     scrollable, space, stack, svg, text, text_editor, text_input,
 };
-use iced::{Center, Element, Fill, Length, mouse, window};
+use iced::{Center, Element, Fill, Length, Padding, mouse, window};
 
 use crate::backend::ytdlp::{Format, Quality};
 
@@ -397,7 +397,10 @@ fn status_line(state: &State) -> Element<'_, Message> {
     if line.is_empty() {
         return space().height(0).into();
     }
-    text(line).size(13).style(theme::muted).into()
+    let alpha = state
+        .notice_fade
+        .interpolate_with(|shown| shown, state.frame.unwrap_or_else(Instant::now));
+    text(line).size(13).style(theme::muted_faded(alpha)).into()
 }
 
 fn status_text(lang: Lang, item: &Item) -> String {
@@ -454,9 +457,16 @@ fn list_row<'a>(state: &'a State, item: &'a Item) -> Element<'a, Message> {
         Status::Queued | Status::Working(_) => theme::highlight,
         Status::Idle => theme::muted,
     };
+    let now = state.frame.unwrap_or_else(Instant::now);
+    // A new row rises into place and its text fades in.
+    let appear = item.appear.interpolate_with(|shown| shown, now);
     let mut info = column![
-        text(&item.fields.title).size(14),
-        text(&item.fields.artists).size(12).style(theme::muted),
+        text(&item.fields.title)
+            .size(14)
+            .style(theme::text_faded(appear)),
+        text(&item.fields.artists)
+            .size(12)
+            .style(theme::muted_faded(appear)),
         text(status).size(12).style(status_style),
     ]
     .spacing(2)
@@ -473,7 +483,7 @@ fn list_row<'a>(state: &'a State, item: &'a Item) -> Element<'a, Message> {
         );
     }
     let selected = state.selected == Some(id);
-    row![
+    let row = row![
         checkbox(item.checked)
             .style(theme::check)
             .on_toggle(move |checked| Message::Check(id, checked)),
@@ -492,8 +502,16 @@ fn list_row<'a>(state: &'a State, item: &'a Item) -> Element<'a, Message> {
             .on_press_maybe((!item.busy()).then_some(Message::Remove(id))),
     ]
     .spacing(6)
-    .align_y(Center)
-    .into()
+    .align_y(Center);
+    if appear >= 1.0 {
+        return row.into();
+    }
+    container(row)
+        .padding(Padding {
+            top: (1.0 - appear) * 14.0,
+            ..Padding::ZERO
+        })
+        .into()
 }
 
 fn list(state: &State) -> Element<'_, Message> {

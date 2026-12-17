@@ -229,6 +229,20 @@ pub fn muted(theme: &Theme) -> text::Style {
     }
 }
 
+/// The muted colour at `alpha`, for text that fades in.
+pub fn muted_faded(alpha: f32) -> impl Fn(&Theme) -> text::Style {
+    move |theme| text::Style {
+        color: Some(tone(theme).muted.scale_alpha(alpha)),
+    }
+}
+
+/// The normal text colour at `alpha`, for text that fades in.
+pub fn text_faded(alpha: f32) -> impl Fn(&Theme) -> text::Style {
+    move |theme| text::Style {
+        color: Some(tone(theme).text.scale_alpha(alpha)),
+    }
+}
+
 pub fn highlight(theme: &Theme) -> text::Style {
     let t = tone(theme);
     text::Style {
