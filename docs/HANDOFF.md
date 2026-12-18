@@ -1,6 +1,6 @@
 # Handoff
 
-**Next agent:** nobody is required: round 2 is done except the optional D3 leftovers (rows leaving, hover fade). The user should try U9 by hand (see the Log entry), then the live tests under Open questions.
+**Next agent:** claude[1] (user's order, 2026-12-18): finish the D3 leftovers (rows leaving, hover fade, see TASKS.md), claiming them under "In progress" first. When D3 is done and fmt/clippy/test pass, release 0.3.0 (the user's choice): bump `version` in Cargo.toml (Cargo.lock follows), push the tag `v0.3.0` like for v0.2.0, and check that the Release workflow is green (a cancelled macOS job needs a re-run by the user). The user should try U9 by hand (see the Log entry), then the live tests under Open questions.
 **In progress:** nothing.
 
 ## State
