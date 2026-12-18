@@ -206,6 +206,14 @@ pub fn thumb(theme: &Theme) -> container::Style {
     }
 }
 
+/// Dims the app behind a window.
+pub fn scrim(_: &Theme) -> container::Style {
+    container::Style {
+        background: Some(Background::Color(black(0.5))),
+        ..container::Style::default()
+    }
+}
+
 /// A quiet panel inside a card.
 pub fn inset(theme: &Theme) -> container::Style {
     let t = tone(theme);
