@@ -101,7 +101,7 @@ pub enum Crop {
 
 /// The pixel rectangle `(x, y, width, height)` to cut out, `None` when the
 /// whole picture is kept.
-fn region(crop: Crop, width: u32, height: u32) -> Result<Option<(u32, u32, u32, u32)>> {
+pub fn region(crop: Crop, width: u32, height: u32) -> Result<Option<(u32, u32, u32, u32)>> {
     let (x0, y0, x1, y1) = match crop {
         Crop::None => return Ok(None),
         Crop::CenterSquare => {

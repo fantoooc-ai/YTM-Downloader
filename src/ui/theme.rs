@@ -35,6 +35,12 @@ pub const CARD_RADIUS: f32 = 10.0;
 const TRACK_RADIUS: f32 = 12.0;
 const THUMB_RADIUS: f32 = 9.0;
 
+// The crop frame lies over a picture, so it is the same in both modes.
+pub const CROP_DIM: Color = Color::from_rgba(0.0, 0.0, 0.0, 0.55);
+pub const CROP_LINE: Color = Color::from_rgba(1.0, 1.0, 1.0, 0.7);
+pub const CROP_THIRDS: Color = Color::from_rgba(1.0, 1.0, 1.0, 0.4);
+pub const CROP_HANDLE: Color = Color::WHITE;
+
 pub fn app(mode: Mode) -> Theme {
     match mode {
         Mode::Light => Theme::custom("Soft Day", DAY),

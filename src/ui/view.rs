@@ -9,6 +9,7 @@ use iced::{Center, Element, Fill, Length, Padding, mouse, window};
 
 use crate::backend::ytdlp::{Format, Quality};
 
+use super::crop::{self, Preset};
 use super::icons;
 use super::jobs::{Provider, Stage};
 use super::smooth::{self, Pane};
@@ -428,16 +429,16 @@ fn status_text(lang: Lang, item: &Item) -> String {
 fn cover_image(item: &Item, size: u32, radius: f32) -> Element<'_, Message> {
     match &item.cover {
         Some(cover) => {
-            let handle = if item.square {
-                &cover.square
-            } else {
-                &cover.full
-            };
-            image(handle.clone())
-                .width(size)
-                .height(size)
-                .border_radius(radius)
-                .into()
+            let part = crop::area(item.crop.crop, cover.preview_size);
+            // Sized to the part itself: in a wider widget the cut off rest
+            // of the picture would show.
+            let scale = size as f32 / part.width.max(part.height) as f32;
+            let shown = image(cover.preview.clone())
+                .crop(part)
+                .width(part.width as f32 * scale)
+                .height(part.height as f32 * scale)
+                .border_radius(radius);
+            container(shown).center_x(size).center_y(size).into()
         }
         None => container(text("♪").size(size / 3))
             .center_x(size)
@@ -575,12 +576,18 @@ fn editor(state: &State) -> Element<'_, Message> {
         .width(COVER);
     cover = cover
         .push(
-            checkbox(item.square)
+            checkbox(item.crop.preset == Preset::Square)
                 .label(t(Text::SquareCover))
                 .size(18)
                 .text_size(13)
                 .style(theme::check)
-                .on_toggle_maybe(editable.then_some(Message::Square)),
+                .on_toggle_maybe(editable.then_some(|square| {
+                    Message::Preset(if square {
+                        Preset::Square
+                    } else {
+                        Preset::Original
+                    })
+                })),
         )
         .push(
             text_input(t(Text::CoverSource), &item.cover_input)
