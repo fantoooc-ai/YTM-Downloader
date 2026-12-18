@@ -183,6 +183,7 @@ mod tests {
         assert_eq!(settings.format, Format::Mp3);
         assert_eq!(settings.download_dir, Settings::default().download_dir);
         assert_eq!(settings.language, None);
+        assert_eq!(settings.redownload, Redownload::Ask);
     }
 
     #[test]
