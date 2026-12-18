@@ -12,6 +12,7 @@ use std::time::Duration;
 use iced::animation::{Animation, Easing};
 use iced::theme::Mode;
 use iced::time::Instant;
+use iced::widget::image::Handle;
 use iced::widget::operation::scroll_to;
 use iced::widget::scrollable::AbsoluteOffset;
 use iced::widget::text_editor;
@@ -78,6 +79,8 @@ impl Place {
 struct CropDialog {
     item: u64,
     selection: Selection,
+    /// A sharper copy of the picture, once it is decoded.
+    picture: Option<Handle>,
     /// Where the thumb of the preset switch is: 0, 1 or 2, eased.
     thumb: Animation<f32>,
 }
@@ -228,6 +231,7 @@ pub enum Message {
     OpenCrop,
     CropPreset(Preset),
     CropFrame(Crop),
+    CropPicture(u64, Handle),
     CropDone,
     CropCancel,
     CoverInput(String),
@@ -862,14 +866,19 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
                 && !item.loading
                 && !item.busy()
             {
-                let (item, selection) = (item.id, item.crop);
+                let (id, selection) = (item.id, item.crop);
+                let bytes = item.cover.as_ref().map(|cover| cover.bytes.clone());
                 state.crop_dialog = Some(CropDialog {
-                    item,
+                    item: id,
                     selection,
+                    picture: None,
                     thumb: Animation::new(selection.preset.index())
                         .duration(Duration::from_millis(220))
                         .easing(Easing::EaseOutCubic),
                 });
+                if let Some(bytes) = bytes {
+                    return jobs::crop_picture(id, bytes);
+                }
             }
         }
         Message::CropPreset(preset) => {
@@ -887,6 +896,13 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
         Message::CropFrame(frame) => {
             if let Some(dialog) = &mut state.crop_dialog {
                 dialog.selection.crop = frame;
+            }
+        }
+        Message::CropPicture(id, handle) => {
+            if let Some(dialog) = &mut state.crop_dialog
+                && dialog.item == id
+            {
+                dialog.picture = Some(handle);
             }
         }
         Message::CropDone => {

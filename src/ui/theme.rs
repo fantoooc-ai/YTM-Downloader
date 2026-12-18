@@ -185,6 +185,31 @@ pub fn card(theme: &Theme) -> container::Style {
     }
 }
 
+/// A window over the app: opaque, so what is behind it does not show through.
+pub fn dialog(theme: &Theme) -> container::Style {
+    let t = tone(theme);
+    container::Style {
+        background: Some(Background::Color(t.menu)),
+        border: rounded(t.border, 1.0, CARD_RADIUS),
+        shadow: Shadow {
+            color: black(0.35),
+            offset: Vector::new(0.0, 8.0),
+            blur_radius: 24.0,
+        },
+        ..container::Style::default()
+    }
+}
+
+/// The dark mat under a picture that is being cropped; the white frame marks
+/// show against it in both modes.
+pub fn matte(_: &Theme) -> container::Style {
+    container::Style {
+        background: Some(Background::Color(black(0.88))),
+        border: rounded(Color::TRANSPARENT, 0.0, 8.0),
+        ..container::Style::default()
+    }
+}
+
 /// The groove the segmented control slides in.
 pub fn track(theme: &Theme) -> container::Style {
     let t = tone(theme);
