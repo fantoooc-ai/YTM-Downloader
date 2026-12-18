@@ -276,7 +276,7 @@ pub enum Message {
     ToolProgress(Option<(&'static str, Option<u8>)>),
 }
 
-const MIN_WINDOW: Size = Size::new(860.0, 560.0);
+const MIN_WINDOW: Size = Size::new(880.0, 560.0);
 
 pub fn run() -> iced::Result {
     // Known before the window opens, so there is no flash of a title bar.
