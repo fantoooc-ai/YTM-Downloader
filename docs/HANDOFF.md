@@ -1,7 +1,7 @@
 # Handoff
 
-**Next agent:** any. D3 is done; release 0.3.0 is published (see Log). The user should try U9 and the D3 animations by hand (see the Log entries), then the live tests under Open questions.
-**In progress:** nothing. Waiting for the user to re-run the macOS job of the Release run (see the last Log entry).
+**Next agent:** claude[2] (R1, R4, R6), then the order in docs/TASKS.md "Round 3". The user should try U9 and the D3 animations by hand, then the live tests under Open questions.
+**In progress:** nothing. Round 3 is planned (docs/TASKS.md); the user was asked 3 questions (R2 x2, R5 x1): record the answers under Decisions. The macOS job of the v0.3.0 Release run still needs a re-run by the user.
 
 ## State
 T1–T8 done. fmt/clippy/test pass on Rust 1.91 (60 tests + 5 ignored live tests); CI: the Ubuntu and Windows jobs build and test fine. The macOS job sometimes gets no runner and is cancelled after 15 min with 0 steps (runs 49517909739 and 49658636411), so the run turns red without a code error; read the job steps through the Actions API instead of the run colour. Re-running needs the user (the token gets 403 on rerun).
@@ -22,6 +22,8 @@ T1–T8 done. fmt/clippy/test pass on Rust 1.91 (60 tests + 5 ignored live tests
 
 ## Round 2 (user feedback 2026-12-15, 12 points): specs, sizes and the split are in docs/TASKS.md
 Order: D1 (user picks the look) -> D2 restyle -> D3 animations; U1-U11 are independent of each other except U9 after U8.
+## Round 3 (user feedback 2026-12-18, 6 points): specs, sizes and the split are in docs/TASKS.md
+R1-R6; R5 is cut in R5a (backend) and R5b (UI).
 ## Decisions
 - Look (user picked C, "soft, like macOS", 2026-12-16): conventional modern app, system default font, no Groove gradients. Dark: window #1c1c1e, panels #2a2a2c, hairline borders rgba(255,255,255,.08), text white / rgba(255,255,255,.55), accent blue #0a84ff, radii about 10 for panels and 6 for buttons and fields, selected row tinted with the accent (rgba(10,132,255,.28)). Light variant follows the system with the matching macOS-like greys.
 - Crop frame handles (user picked variant 1 of 3, 2026-12-17; for U9): white corner brackets (L-shapes, 3 px thick, legs about 16 px) on the four corners of the frame; a 1 px white frame line at 70% opacity; rule-of-thirds lines (1 px white at 40%) inside; everything outside the frame dimmed with black at 55%. No dots or squares, no size label. The mockup drew no edge handles: resizing by the frame sides is for the implementer to decide (give them a hit area of at least 12 px); ask the user only if that looks wrong in use.
