@@ -1,3 +1,4 @@
+mod collapse;
 mod crop;
 mod icons;
 mod jobs;
@@ -139,8 +140,10 @@ struct Item {
     lyrics_status: LyricsStatus,
     /// The shown percent of the download, eased toward the reported one.
     progress: Animation<f32>,
-    /// 0 to 1 when the row has just been added.
+    /// 0 to 1 when the row has just been added; back to 0 while it is removed.
     appear: Animation<f32>,
+    /// 0 to 1 while the cursor is over the row.
+    hover: Animation<f32>,
     status: Status,
 }
 
@@ -227,6 +230,7 @@ pub enum Message {
     Select(u64),
     Check(u64, bool),
     Remove(u64),
+    Hover(u64, bool),
     Edit(Field, String),
     OpenCrop,
     CropPreset(Preset),
@@ -373,6 +377,9 @@ impl Item {
             appear: Animation::new(0.0)
                 .duration(Duration::from_millis(200))
                 .easing(Easing::EaseOutCubic),
+            hover: Animation::new(0.0)
+                .duration(Duration::from_millis(120))
+                .easing(Easing::EaseOutCubic),
             status: Status::Idle,
         };
         item.fill_fields();
@@ -402,6 +409,17 @@ impl Item {
 
     fn searching(&self) -> bool {
         self.spotify.as_ref().is_some_and(|s| s.searching)
+    }
+
+    /// Fading out of the list; the row is dropped when that is over.
+    fn leaving(&self) -> bool {
+        self.appear.value() == 0.0
+    }
+
+    /// Starts the fade-out. A leaving row can no longer be picked for a download.
+    fn leave(&mut self) {
+        self.checked = false;
+        self.appear.go_mut(0.0, Instant::now());
     }
 
     fn edited(&self) -> TrackInfo {
@@ -497,10 +515,12 @@ impl State {
         let now = self.frame.unwrap_or_else(Instant::now);
         self.glides.iter().any(smooth::Glide::moving)
             || self.notice_fade.is_animating(now)
-            || self
-                .items
-                .iter()
-                .any(|item| item.progress.is_animating(now) || item.appear.is_animating(now))
+            || self.items.iter().any(|item| {
+                item.progress.is_animating(now)
+                    || item.appear.is_animating(now)
+                    || item.hover.is_animating(now)
+                    || item.leaving()
+            })
             || self
                 .draft
                 .as_ref()
@@ -735,6 +755,9 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
                 now.duration_since(last).as_secs_f32().min(0.05)
             });
             state.frame = Some(now);
+            state
+                .items
+                .retain(|item| !item.leaving() || item.appear.is_animating(now));
             let moves = smooth::Pane::ALL.into_iter().filter_map(|pane| {
                 let y = state.glides[pane as usize].step(dt)?;
                 Some(scroll_to(
@@ -835,21 +858,33 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
             }
         }
         Message::CheckAll(checked) => {
-            for item in &mut state.items {
+            for item in state.items.iter_mut().filter(|item| !item.leaving()) {
                 item.checked = checked;
             }
         }
         Message::RemoveAll => {
             if state.downloading.is_none() {
-                state.items.clear();
+                state.items.iter_mut().for_each(Item::leave);
                 state.selected = None;
             }
         }
         Message::Remove(id) => {
-            state.items.retain(|item| item.id != id);
+            if let Some(item) = state.item(id) {
+                item.leave();
+            }
             if state.selected == Some(id) {
-                state.selected = state.items.first().map(|item| item.id);
+                state.selected = state
+                    .items
+                    .iter()
+                    .find(|item| !item.leaving())
+                    .map(|item| item.id);
                 return state.search_selected();
+            }
+        }
+        Message::Hover(id, over) => {
+            if let Some(item) = state.item(id) {
+                item.hover
+                    .go_mut(if over { 1.0 } else { 0.0 }, Instant::now());
             }
         }
         Message::Edit(field, mut value) => {

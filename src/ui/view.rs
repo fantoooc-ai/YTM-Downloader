@@ -10,6 +10,7 @@ use iced::{Center, Element, Fill, Length, Padding, Size, mouse, window};
 use crate::backend::cover::Crop;
 use crate::backend::ytdlp::{Format, Quality};
 
+use super::collapse::collapse;
 use super::crop::{self, Preset};
 use super::icons;
 use super::jobs::{CoverData, Provider, Stage};
@@ -585,6 +586,8 @@ fn list_row<'a>(state: &'a State, item: &'a Item) -> Element<'a, Message> {
     let now = state.frame.unwrap_or_else(Instant::now);
     // A new row rises into place and its text fades in.
     let appear = item.appear.interpolate_with(|shown| shown, now);
+    let hover = item.hover.interpolate_with(|shown| shown, now);
+    let live = !item.leaving();
     let mut info = column![
         text(&item.fields.title)
             .size(14)
@@ -611,23 +614,30 @@ fn list_row<'a>(state: &'a State, item: &'a Item) -> Element<'a, Message> {
     let row = row![
         checkbox(item.checked)
             .style(theme::check)
-            .on_toggle(move |checked| Message::Check(id, checked)),
-        button(
-            row![cover_image(item, THUMB, 10.0), info]
-                .spacing(12)
-                .align_y(Center)
+            .on_toggle_maybe(live.then_some(move |checked| Message::Check(id, checked))),
+        mouse_area(
+            button(
+                row![cover_image(item, THUMB, 10.0), info]
+                    .spacing(12)
+                    .align_y(Center)
+            )
+            .padding(8)
+            .style(theme::row_item(selected, hover))
+            .width(Fill)
+            .on_press_maybe(live.then_some(Message::Select(id)))
         )
-        .padding(8)
-        .style(theme::row_item(selected))
-        .width(Fill)
-        .on_press(Message::Select(id)),
+        .on_enter(Message::Hover(id, true))
+        .on_exit(Message::Hover(id, false)),
         button(text("×").size(16))
             .style(theme::ghost)
             .padding([4, 9])
-            .on_press_maybe((!item.busy()).then_some(Message::Remove(id))),
+            .on_press_maybe((live && !item.busy()).then_some(Message::Remove(id))),
     ]
     .spacing(6)
     .align_y(Center);
+    if !live {
+        return collapse(row, appear);
+    }
     if appear >= 1.0 {
         return row.into();
     }
