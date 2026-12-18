@@ -391,14 +391,17 @@ pub fn ghost(theme: &Theme, status: button::Status) -> button::Style {
 }
 
 /// A row of the track list.
-pub fn row_item(selected: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
+/// `hover` is how far the cursor's highlight has faded in, 0 to 1 (a button's
+/// own status has no fade).
+pub fn row_item(selected: bool, hover: f32) -> impl Fn(&Theme, button::Status) -> button::Style {
     move |theme, status| {
         let t = tone(theme);
-        let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
-        let fill = match (selected, hovered) {
-            (true, _) => t.accent.scale_alpha(if t.dark { 0.28 } else { 0.16 }),
-            (false, true) => t.glass_strong,
-            (false, false) => Color::TRANSPARENT,
+        let pressed = matches!(status, button::Status::Pressed);
+        let fill = if selected {
+            t.accent.scale_alpha(if t.dark { 0.28 } else { 0.16 })
+        } else {
+            t.glass_strong
+                .scale_alpha(if pressed { 1.0 } else { hover })
         };
         button::Style {
             background: Some(Background::Color(fill)),
