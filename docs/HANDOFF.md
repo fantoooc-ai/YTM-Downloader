@@ -1,7 +1,7 @@
 # Handoff
 
 **Next agent:** claude[2] (R1, R4, R6), then the order in docs/TASKS.md "Round 3". The user should try U9 and the D3 animations by hand, then the live tests under Open questions.
-**In progress:** nothing. Round 3 is planned (docs/TASKS.md); the user was asked 3 questions (R2 x2, R5 x1): record the answers under Decisions. The macOS job of the v0.3.0 Release run still needs a re-run by the user.
+**In progress:** R2 (claude[4], started 2026-12-18; next step: setting + dialog state). Round 3 is planned (docs/TASKS.md); the user answered the 3 questions (see Decisions). claude[4] works on R2. The macOS job of the v0.3.0 Release run still needs a re-run by the user.
 
 ## State
 T1–T8 done. fmt/clippy/test pass on Rust 1.91 (60 tests + 5 ignored live tests); CI: the Ubuntu and Windows jobs build and test fine. The macOS job sometimes gets no runner and is cancelled after 15 min with 0 steps (runs 49517909739 and 49658636411), so the run turns red without a code error; read the job steps through the Actions API instead of the run colour. Re-running needs the user (the token gets 403 on rerun).
@@ -25,6 +25,8 @@ Order: D1 (user picks the look) -> D2 restyle -> D3 animations; U1-U11 are indep
 ## Round 3 (user feedback 2026-12-18, 6 points): specs, sizes and the split are in docs/TASKS.md
 R1-R6; R5 is cut in R5a (backend) and R5b (UI).
 ## Decisions
+- Re-download (user, 2026-12-18; for R2): "already downloaded" = a track with status Done in this session's list, no disk lookup. The "do not ask next time" box remembers the answer: Download again -> always download again, Skip -> always skip; the settings screen can switch back to asking.
+- Cover source (user, 2026-12-18; for R5b): the default source for new tracks stays the track preview, as today; the user wants a per-track choice in the editor.
 - Look (user picked C, "soft, like macOS", 2026-12-16): conventional modern app, system default font, no Groove gradients. Dark: window #1c1c1e, panels #2a2a2c, hairline borders rgba(255,255,255,.08), text white / rgba(255,255,255,.55), accent blue #0a84ff, radii about 10 for panels and 6 for buttons and fields, selected row tinted with the accent (rgba(10,132,255,.28)). Light variant follows the system with the matching macOS-like greys.
 - Crop frame handles (user picked variant 1 of 3, 2026-12-17; for U9): white corner brackets (L-shapes, 3 px thick, legs about 16 px) on the four corners of the frame; a 1 px white frame line at 70% opacity; rule-of-thirds lines (1 px white at 40%) inside; everything outside the frame dimmed with black at 55%. No dots or squares, no size label. The mockup drew no edge handles: resizing by the frame sides is for the implementer to decide (give them a hit area of at least 12 px); ask the user only if that looks wrong in use.
 - Crop placement (user picked B of A/B/C, 2026-12-18; for U9): the editor has a button "Crop…" under the cover; it opens a window over the app (dimmed scrim, no close on a click outside). Inside: title "Cover", the picture with the frame (about 440x300 at most), a "Result" preview beside it, the 3-way switch Square / Original / Free with icons (the sliding-thumb switch from the storage choice, reused), buttons Cancel and Done. Edits are kept apart and applied only by Done. Square keeps a 1:1 frame that can still be moved and resized; Original keeps the whole picture; Free starts from the current frame.
