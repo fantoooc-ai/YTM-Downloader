@@ -25,7 +25,7 @@ use crate::backend::lyrics::Lyrics;
 use crate::backend::matching::Candidate;
 use crate::backend::spotify::SpotifyTrack;
 use crate::backend::ytdlp::{CancelToken, Format, Quality, TrackInfo, UpdateResult};
-use crate::settings::{self, Settings, Storage};
+use crate::settings::{self, Redownload, Settings, Storage};
 use crop::{Preset, Selection};
 use jobs::{CoverData, Entry, Loaded, Provider, Stage};
 use strings::{Lang, Text};
@@ -42,6 +42,7 @@ pub struct State {
     /// The settings screen is open while this is set.
     draft: Option<Draft>,
     crop_dialog: Option<CropDialog>,
+    redownload: Option<RedownloadDialog>,
     link: String,
     notice: Option<String>,
     /// 0 to 1 while a new notice fades in.
@@ -86,11 +87,19 @@ struct CropDialog {
     thumb: Animation<f32>,
 }
 
+/// The question shown when a download includes tracks that are already Done.
+struct RedownloadDialog {
+    names: Vec<String>,
+    remember: bool,
+}
+
 /// The settings screen before it is saved.
 struct Draft {
     place: Place,
     /// Where the thumb of the storage switch is: 0, 1 or 2, eased.
     thumb: Animation<f32>,
+    /// The same for the switch of what to do with tracks that are already Done.
+    redownload_thumb: Animation<f32>,
     custom: String,
     settings: Settings,
 }
@@ -105,6 +114,9 @@ impl Draft {
         Self {
             place,
             thumb: Animation::new(place.index())
+                .duration(Duration::from_millis(220))
+                .easing(Easing::EaseOutCubic),
+            redownload_thumb: Animation::new(settings.redownload.index())
                 .duration(Duration::from_millis(220))
                 .easing(Easing::EaseOutCubic),
             custom,
@@ -205,6 +217,10 @@ pub enum Message {
     ItemQuality(Quality),
     SystemMode(Mode),
     SmoothScroll(bool),
+    Redownload(Redownload),
+    RedownloadRemember(bool),
+    /// `true` downloads the Done tracks again, `false` leaves them out.
+    RedownloadAnswer(bool),
     /// The wheel moved a pane: pixels down and the largest offset.
     Wheel(smooth::Pane, f32, f32),
     /// A pane scrolled by itself to this offset.
@@ -491,6 +507,7 @@ impl State {
             configured,
             draft,
             crop_dialog: None,
+            redownload: None,
             link: String::new(),
             notice: None,
             notice_fade: Animation::new(1.0)
@@ -521,10 +538,9 @@ impl State {
                     || item.hover.is_animating(now)
                     || item.leaving()
             })
-            || self
-                .draft
-                .as_ref()
-                .is_some_and(|draft| draft.thumb.is_animating(now))
+            || self.draft.as_ref().is_some_and(|draft| {
+                draft.thumb.is_animating(now) || draft.redownload_thumb.is_animating(now)
+            })
             || self
                 .crop_dialog
                 .as_ref()
@@ -619,6 +635,34 @@ impl State {
 /// The app has one window.
 fn toggle_decorations() -> Task<Message> {
     window::oldest().and_then(window::toggle_decorations)
+}
+
+/// Queues the checked tracks; without `again` the ones already Done stay out.
+fn start_download(state: &mut State, again: bool) -> Task<Message> {
+    let mut queue = Vec::new();
+    let mut skipped = false;
+    for item in state.items.iter_mut().filter(|item| item.checked) {
+        if !again && matches!(item.status, Status::Done(_)) {
+            item.checked = false;
+            skipped = true;
+            continue;
+        }
+        queue.push(item.request());
+        item.status = Status::Queued;
+    }
+    let lang = state.lang();
+    state.notice = skipped.then(|| strings::text(lang, Text::RedownloadSkipped).to_owned());
+    if queue.is_empty() {
+        return Task::none();
+    }
+    let cancel = CancelToken::default();
+    state.downloading = Some(cancel.clone());
+    jobs::download(
+        state.base(),
+        queue,
+        settings::expand(&state.settings.download_dir),
+        cancel,
+    )
 }
 
 /// Starts the fade of a notice that just changed, then does the real work.
@@ -742,6 +786,38 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
             if let Some(draft) = &mut state.draft {
                 draft.settings.clear_on_collection = on;
             }
+        }
+        Message::Redownload(choice) => {
+            if let Some(draft) = &mut state.draft {
+                draft.settings.redownload = choice;
+                draft
+                    .redownload_thumb
+                    .go_mut(choice.index(), Instant::now());
+            }
+        }
+        Message::RedownloadRemember(on) => {
+            if let Some(dialog) = &mut state.redownload {
+                dialog.remember = on;
+            }
+        }
+        Message::RedownloadAnswer(again) => {
+            let Some(dialog) = state.redownload.take() else {
+                return Task::none();
+            };
+            let mut failed = None;
+            if dialog.remember {
+                state.settings.redownload = if again {
+                    Redownload::Again
+                } else {
+                    Redownload::Skip
+                };
+                failed = settings::save(&state.storage, &state.settings).err();
+            }
+            let task = start_download(state, again);
+            if let Some(e) = failed {
+                state.notice = Some(e.to_string());
+            }
+            return task;
         }
         Message::SmoothScroll(on) => {
             if let Some(draft) = &mut state.draft {
@@ -1052,20 +1128,29 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
             if !state.can_download() {
                 return Task::none();
             }
-            let mut queue = Vec::new();
-            for item in state.items.iter_mut().filter(|item| item.checked) {
-                queue.push(item.request());
-                item.status = Status::Queued;
+            let done = |item: &Item| item.checked && matches!(item.status, Status::Done(_));
+            if state.items.iter().any(done) {
+                match state.settings.redownload {
+                    Redownload::Ask => {
+                        let names = state.items.iter().filter(|item| done(item)).map(|item| {
+                            let fields = &item.fields;
+                            if fields.artists.is_empty() {
+                                fields.title.clone()
+                            } else {
+                                format!("{} - {}", fields.artists, fields.title)
+                            }
+                        });
+                        state.redownload = Some(RedownloadDialog {
+                            names: names.collect(),
+                            remember: false,
+                        });
+                        return Task::none();
+                    }
+                    Redownload::Again => {}
+                    Redownload::Skip => return start_download(state, false),
+                }
             }
-            let cancel = CancelToken::default();
-            state.downloading = Some(cancel.clone());
-            state.notice = None;
-            return jobs::download(
-                state.base(),
-                queue,
-                settings::expand(&state.settings.download_dir),
-                cancel,
-            );
+            return start_download(state, true);
         }
         Message::Cancel => {
             if let Some(cancel) = &state.downloading {

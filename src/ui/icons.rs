@@ -14,6 +14,12 @@ const PICTURE: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 
 
 const FREE_FRAME: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="6" width="16" height="12" rx="1.5" stroke-dasharray="3 3"/></svg>"#;
 
+const ASK: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.2 1-1.2 1.8"/><path d="M12 17h.01"/></svg>"#;
+
+const AGAIN: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4.5V11h-6.5"/></svg>"#;
+
+const SKIP: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 5.5 14 12l-8.5 6.5z"/><path d="M19 5v14"/></svg>"#;
+
 pub fn settings() -> Handle {
     Handle::from_memory(SETTINGS)
 }
@@ -36,4 +42,16 @@ pub fn picture() -> Handle {
 
 pub fn free_frame() -> Handle {
     Handle::from_memory(FREE_FRAME)
+}
+
+pub fn ask() -> Handle {
+    Handle::from_memory(ASK)
+}
+
+pub fn again() -> Handle {
+    Handle::from_memory(AGAIN)
+}
+
+pub fn skip() -> Handle {
+    Handle::from_memory(SKIP)
 }

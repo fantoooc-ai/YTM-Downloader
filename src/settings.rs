@@ -45,6 +45,25 @@ impl Storage {
     }
 }
 
+/// What a download does with a track that is already Done in the list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Redownload {
+    #[default]
+    Ask,
+    Again,
+    Skip,
+}
+
+impl Redownload {
+    pub fn index(self) -> f32 {
+        match self {
+            Redownload::Ask => 0.0,
+            Redownload::Again => 1.0,
+            Redownload::Skip => 2.0,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -60,6 +79,7 @@ pub struct Settings {
     pub clear_on_collection: bool,
     /// Eased wheel scrolling in the list and the editor.
     pub smooth_scroll: bool,
+    pub redownload: Redownload,
 }
 
 impl Default for Settings {
@@ -75,6 +95,7 @@ impl Default for Settings {
             own_window_buttons: false,
             clear_on_collection: true,
             smooth_scroll: true,
+            redownload: Redownload::Ask,
         }
     }
 }
