@@ -24,6 +24,8 @@ use super::Message;
 /// The height of the preview, enough for its square part to fill the editor's
 /// cover; long playlists keep one of these per track.
 const PREVIEW_SIZE: u32 = 240;
+/// The picture of the crop window at twice its size, for sharp screens.
+const CROP_PICTURE: (u32, u32) = (880, 600);
 /// Tracks of a collection looked up at the same time.
 const LOADERS: usize = 3;
 /// Tool downloads write the same files, so only one job does that at a time.
@@ -297,6 +299,25 @@ pub fn cover(item: u64, source: String) -> Task<Message> {
     spawn(move |sender| {
         let result = load_cover(&source).map_err(|e| e.to_string());
         send(&sender, Message::CoverLoaded(item, result));
+    })
+}
+
+/// A sharper copy of a cover for the crop window; the preview stands in until
+/// it arrives.
+pub fn crop_picture(item: u64, bytes: Arc<Vec<u8>>) -> Task<Message> {
+    spawn(move |sender| {
+        let Ok(image) = image::load_from_memory(&bytes) else {
+            return;
+        };
+        let (width, height) = CROP_PICTURE;
+        let image = if image.width() > width || image.height() > height {
+            image.thumbnail(width, height)
+        } else {
+            image
+        };
+        let image = image.into_rgba8();
+        let handle = Handle::from_rgba(image.width(), image.height(), image.into_raw());
+        send(&sender, Message::CropPicture(item, handle));
     })
 }
 

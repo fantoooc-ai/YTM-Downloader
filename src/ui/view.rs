@@ -34,6 +34,8 @@ const COVER: u32 = 220;
 // The crop window: the picture box and the square of the result beside it.
 const CROP_PICTURE: Size = Size::new(440.0, 300.0);
 const CROP_RESULT: u32 = 140;
+// The dark border around the picture.
+const MATTE: f32 = 8.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Language {
@@ -290,7 +292,7 @@ fn crop_window<'a>(state: &'a State, dialog: &'a CropDialog) -> Option<Element<'
         .as_ref()?;
     let t = |key| strings::text(state.lang(), key);
     let picture = crop::cropper(
-        cover.preview.clone(),
+        dialog.picture.as_ref().unwrap_or(&cover.preview).clone(),
         cover.size,
         dialog.selection,
         CROP_PICTURE,
@@ -329,9 +331,9 @@ fn crop_window<'a>(state: &'a State, dialog: &'a CropDialog) -> Option<Element<'
     let content = column![
         text(t(Text::Cover)).size(15),
         row![
-            container(picture)
-                .center_x(CROP_PICTURE.width)
-                .center_y(CROP_PICTURE.height),
+            container(container(picture).padding(MATTE).style(theme::matte))
+                .center_x(CROP_PICTURE.width + 2.0 * MATTE)
+                .center_y(CROP_PICTURE.height + 2.0 * MATTE),
             result,
         ]
         .spacing(16),
@@ -339,8 +341,8 @@ fn crop_window<'a>(state: &'a State, dialog: &'a CropDialog) -> Option<Element<'
         buttons,
     ]
     .spacing(14)
-    .width(CROP_PICTURE.width + 16.0 + CROP_RESULT as f32);
-    Some(card(content).into())
+    .width(CROP_PICTURE.width + 2.0 * MATTE + 16.0 + CROP_RESULT as f32);
+    Some(container(content).padding(16).style(theme::dialog).into())
 }
 
 /// Minimise, maximise and close, for a window without a system title bar.
