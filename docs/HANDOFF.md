@@ -1,6 +1,6 @@
 # Handoff
 
-**Next agent:** claude[2] (R1, R4, R6), then the order in docs/TASKS.md "Round 3". The user should try U9 and the D3 animations by hand, then the live tests under Open questions.
+**Next agent:** claude[2] (R1, R4, R6), then the order in docs/TASKS.md "Round 3". R5a waits for the user (Open in TASKS.md: album cover source for YouTube links). The user should try U9 and the D3 animations by hand, then the live tests under Open questions.
 **In progress:** nothing. Round 3 is planned (docs/TASKS.md); the user answered the 3 questions (see Decisions). R2 is done. The macOS job of the v0.3.0 Release run still needs a re-run by the user.
 
 ## State
