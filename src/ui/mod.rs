@@ -1,3 +1,4 @@
+mod crop;
 mod icons;
 mod jobs;
 mod smooth;
@@ -16,12 +17,14 @@ use iced::widget::scrollable::AbsoluteOffset;
 use iced::widget::text_editor;
 use iced::{Size, Subscription, Task, system, window};
 
+use crate::backend::cover::Crop;
 use crate::backend::link::{self, ParseError};
 use crate::backend::lyrics::Lyrics;
 use crate::backend::matching::Candidate;
 use crate::backend::spotify::SpotifyTrack;
 use crate::backend::ytdlp::{CancelToken, Format, Quality, TrackInfo, UpdateResult};
 use crate::settings::{self, Settings, Storage};
+use crop::{Preset, Selection};
 use jobs::{CoverData, Entry, Loaded, Provider, Stage};
 use strings::{Lang, Text};
 
@@ -117,7 +120,7 @@ struct Item {
     cover: Option<CoverData>,
     cover_input: String,
     cover_error: Option<String>,
-    square: bool,
+    crop: Selection,
     format: Format,
     quality: Quality,
     lyrics: text_editor::Content,
@@ -213,7 +216,8 @@ pub enum Message {
     Check(u64, bool),
     Remove(u64),
     Edit(Field, String),
-    Square(bool),
+    Preset(Preset),
+    CropFrame(Crop),
     CoverInput(String),
     ApplyCover,
     CoverLoaded(u64, Result<CoverData, String>),
@@ -342,7 +346,7 @@ impl Item {
             cover: None,
             cover_input: String::new(),
             cover_error: None,
-            square: true,
+            crop: Selection::of(Preset::Square),
             format,
             quality,
             lyrics: text_editor::Content::new(),
@@ -358,6 +362,15 @@ impl Item {
         item.fill_fields();
         item.appear.go_mut(1.0, Instant::now());
         item
+    }
+
+    /// A frame drawn on a picture of another size means nothing on this one.
+    fn set_cover(&mut self, cover: Option<CoverData>) {
+        let size = |cover: &Option<CoverData>| cover.as_ref().map(|c| c.size);
+        if size(&self.cover) != size(&cover) {
+            self.crop = Selection::of(self.crop.preset);
+        }
+        self.cover = cover;
     }
 
     fn fill_fields(&mut self) {
@@ -420,7 +433,7 @@ impl Item {
                 .filter(|s| s.candidates.is_empty())
                 .map(|s| self.search_source(s)),
             cover: self.cover.as_ref().map(|c| c.bytes.clone()),
-            square: self.square,
+            crop: self.crop.crop,
             lyrics: self.lyrics.text().trim_end().to_owned(),
             format: self.format,
             quality: self.quality,
@@ -780,7 +793,7 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
             if let Some(item) = state.item(id) {
                 item.loading = false;
                 item.track = loaded.track;
-                item.cover = loaded.cover;
+                item.set_cover(loaded.cover);
                 if let (Some(spotify), Some(source)) = (&mut item.spotify, loaded.spotify) {
                     spotify.source = source;
                 }
@@ -826,9 +839,15 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
                 *item.fields.get_mut(field) = value;
             }
         }
-        Message::Square(square) => {
+        Message::Preset(preset) => {
             if let Some(item) = state.selected_mut() {
-                item.square = square;
+                let picture = item.cover.as_ref().map_or(Size::new(1, 1), |c| c.size);
+                item.crop = item.crop.switch(preset, picture);
+            }
+        }
+        Message::CropFrame(frame) => {
+            if let Some(item) = state.selected_mut() {
+                item.crop.crop = frame;
             }
         }
         Message::CoverInput(input) => {
@@ -847,7 +866,7 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
         Message::CoverLoaded(id, result) => {
             if let Some(item) = state.item(id) {
                 match result {
-                    Ok(cover) => item.cover = Some(cover),
+                    Ok(cover) => item.set_cover(Some(cover)),
                     Err(e) => item.cover_error = Some(e),
                 }
             }

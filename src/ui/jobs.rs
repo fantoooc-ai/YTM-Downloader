@@ -5,10 +5,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 
-use iced::Task;
 use iced::futures::channel::mpsc::{self, UnboundedSender};
 use iced::widget::image::Handle;
-use image::DynamicImage;
+use iced::{Size, Task};
 
 use crate::backend::cover::Crop;
 use crate::backend::error::{Error, Result};
@@ -22,7 +21,8 @@ use crate::settings;
 
 use super::Message;
 
-/// Matches the editor's preview; long playlists keep two of these per track.
+/// The height of the preview, enough for its square part to fill the editor's
+/// cover; long playlists keep one of these per track.
 const PREVIEW_SIZE: u32 = 240;
 /// Tracks of a collection looked up at the same time.
 const LOADERS: usize = 3;
@@ -33,8 +33,10 @@ static TOOLS: Mutex<()> = Mutex::new(());
 pub struct CoverData {
     /// The original image, embedded on download.
     pub bytes: Arc<Vec<u8>>,
-    pub full: Handle,
-    pub square: Handle,
+    /// The size of the original, which the crop frame is measured in.
+    pub size: Size<u32>,
+    pub preview: Handle,
+    pub preview_size: Size<u32>,
 }
 
 /// One track of a link, before its details are loaded.
@@ -76,7 +78,7 @@ pub struct Download {
     /// Set when the track still has to be found on YouTube Music.
     pub unmatched: Option<SpotifyTrack>,
     pub cover: Option<Arc<Vec<u8>>>,
-    pub square: bool,
+    pub crop: Crop,
     pub lyrics: String,
     pub format: Format,
     pub quality: Quality,
@@ -206,21 +208,14 @@ fn load_cover(source: &str) -> Result<CoverData> {
     };
     let image = image::load_from_memory(&bytes)
         .map_err(|e| Error::Tool(format!("cannot use the cover image: {e}")))?;
-    let side = image.width().min(image.height());
-    let square = image.crop_imm(
-        (image.width() - side) / 2,
-        (image.height() - side) / 2,
-        side,
-        side,
-    );
-    let handle = |image: DynamicImage| {
-        let image = image.into_rgba8();
-        Handle::from_rgba(image.width(), image.height(), image.into_raw())
-    };
+    let size = Size::new(image.width(), image.height());
+    let preview = image.thumbnail(PREVIEW_SIZE * 2, PREVIEW_SIZE).into_rgba8();
+    let preview_size = Size::new(preview.width(), preview.height());
     Ok(CoverData {
         bytes: Arc::new(bytes),
-        square: handle(square.thumbnail(PREVIEW_SIZE, PREVIEW_SIZE)),
-        full: handle(image.thumbnail(PREVIEW_SIZE, PREVIEW_SIZE)),
+        size,
+        preview: Handle::from_rgba(preview.width(), preview.height(), preview.into_raw()),
+        preview_size,
     })
 }
 
@@ -374,12 +369,7 @@ fn download_one(
         let url = request.track.thumbnail.as_deref()?;
         cover::fetch(url).ok().map(Arc::new)
     });
-    let crop = if request.square {
-        Crop::CenterSquare
-    } else {
-        Crop::None
-    };
-    let cover = bytes.and_then(|bytes| cover::prepare(&bytes, crop).ok());
+    let cover = bytes.and_then(|bytes| cover::prepare(&bytes, request.crop).ok());
     tags::write(&path, &request.track, cover.as_ref(), Some(&request.lyrics))?;
     tags::rename(&path, &request.track)
 }
