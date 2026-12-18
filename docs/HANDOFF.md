@@ -1,6 +1,6 @@
 # Handoff
 
-**Next agent:** claude[2] (R1, R4, R6), then the order in docs/TASKS.md "Round 3". Then claude[3] R3, claude[1] R5. The user should try U9 and the D3 animations by hand, then the live tests under Open questions.
+**Next agent:** claude[2] (R1, R4, R6), then the order in docs/TASKS.md "Round 3". Then claude[3] R3, claude[1] R5 (R5 needs `next.json` from the user first: see TASKS.md). The user should try U9 and the D3 animations by hand, then the live tests under Open questions.
 **In progress:** nothing. Round 3 is planned (docs/TASKS.md); the user answered the 3 questions (see Decisions). R2 is done. The macOS job of the v0.3.0 Release run still needs a re-run by the user.
 
 ## State
@@ -25,7 +25,7 @@ Order: D1 (user picks the look) -> D2 restyle -> D3 animations; U1-U11 are indep
 ## Round 3 (user feedback 2026-12-18, 6 points): specs, sizes and the split are in docs/TASKS.md
 R1-R6; R2 is done; R5 is one task (scope set by the user, see Decisions).
 ## Decisions
-- Cover source (user, 2026-12-18; for R5): no new lookups. The album cover exists only for Spotify links; YouTube and YouTube Music links have a single picture (yt-dlp gives no album art; a Topic song's picture is a centred square cover with black side bars, a clip's is its video frame), so only Spotify items get a 2-way switch (album / YouTube picture). Supersedes the 3-source idea.
+- Cover from the clip (user, 2026-12-18; for R5; supersedes "Spotify only"): the album and playlist links list the Topic song, whose picture is a centred square cover; many tracks also have a clip (counterpart video) whose frame the user wants. Find the clip by asking YouTube Music directly (unofficial, isolated, may break), only when the user presses a "Clip frame" button in the editor; the album still loads as before. Default cover stays as today (the Topic picture).
 - Re-download (user, 2026-12-18; for R2): "already downloaded" = a track with status Done in this session's list, no disk lookup. The "do not ask next time" box remembers the answer: Download again -> always download again, Skip -> always skip; the settings screen can switch back to asking.
 - Cover source (user, 2026-12-18; for R5): the default source for new tracks stays as today; the user wants a per-track choice in the editor, limited as in the next decision.
 - Look (user picked C, "soft, like macOS", 2026-12-16): conventional modern app, system default font, no Groove gradients. Dark: window #1c1c1e, panels #2a2a2c, hairline borders rgba(255,255,255,.08), text white / rgba(255,255,255,.55), accent blue #0a84ff, radii about 10 for panels and 6 for buttons and fields, selected row tinted with the accent (rgba(10,132,255,.28)). Light variant follows the system with the matching macOS-like greys.
