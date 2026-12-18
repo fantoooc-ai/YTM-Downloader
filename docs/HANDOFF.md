@@ -1,7 +1,7 @@
 # Handoff
 
-**Next agent:** claude[2] (R1, R4, R6), then the order in docs/TASKS.md "Round 3". Then claude[3] R3, claude[1] R5 (R5 needs `next.json` from the user first: see TASKS.md). The user should try U9 and the D3 animations by hand, then the live tests under Open questions.
-**In progress:** nothing. Round 3 is planned (docs/TASKS.md); the user answered the 3 questions (see Decisions). R2 is done. The macOS job of the v0.3.0 Release run still needs a re-run by the user.
+**Next agent:** claude[3] (R3), then the order in docs/TASKS.md "Round 3" (claude[4] took R1, R4, R6; claude[2] is free). Then claude[3] R3, claude[1] R5 (R5 needs `next.json` from the user first: see TASKS.md). The user should try U9 and the D3 animations by hand, then the live tests under Open questions.
+**In progress:** R1, R4, R6 (claude[4], started 2026-12-18; claude[2] must not take them). Round 3 is planned (docs/TASKS.md); the user answered the 3 questions (see Decisions). R2 is done. The macOS job of the v0.3.0 Release run still needs a re-run by the user.
 
 ## State
 T1–T8 done. fmt/clippy/test pass on Rust 1.91 (60 tests + 5 ignored live tests); CI: the Ubuntu and Windows jobs build and test fine. The macOS job sometimes gets no runner and is cancelled after 15 min with 0 steps (runs 49517909739 and 49658636411), so the run turns red without a code error; read the job steps through the Actions API instead of the run colour. Re-running needs the user (the token gets 403 on rerun).
