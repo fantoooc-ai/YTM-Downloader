@@ -9,6 +9,7 @@ use iced::{Center, Element, Fill, Length, Padding, Size, mouse, window};
 
 use crate::backend::cover::Crop;
 use crate::backend::ytdlp::{Format, Quality};
+use crate::settings::Redownload;
 
 use super::collapse::collapse;
 use super::crop::{self, Preset};
@@ -17,7 +18,10 @@ use super::jobs::{CoverData, Provider, Stage};
 use super::smooth::{self, Pane};
 use super::strings::{self, Lang, Text};
 use super::theme;
-use super::{CropDialog, Draft, Field, Item, LyricsStatus, Message, Place, Spotify, State, Status};
+use super::{
+    CropDialog, Draft, Field, Item, LyricsStatus, Message, Place, RedownloadDialog, Spotify, State,
+    Status,
+};
 
 const FORMATS: [Format; 5] = [
     Format::Opus,
@@ -276,11 +280,59 @@ pub(super) fn view(state: &State) -> Element<'_, Message> {
         Some(window) => stack![page, opaque(center(opaque(window)).style(theme::scrim))].into(),
         None => page.into(),
     };
+    let page: Element<'_, Message> = match state.redownload.as_ref() {
+        Some(dialog) => stack![
+            page,
+            opaque(center(opaque(redownload_window(state, dialog))).style(theme::scrim))
+        ]
+        .into(),
+        None => page,
+    };
     if state.frameless {
         stack![page, resize_edges()].into()
     } else {
         page
     }
+}
+
+/// Asks whether the tracks that are already Done are downloaded again.
+fn redownload_window<'a>(state: &'a State, dialog: &'a RedownloadDialog) -> Element<'a, Message> {
+    const SHOWN: usize = 5;
+    let t = |key| strings::text(state.lang(), key);
+    let mut names = column(
+        dialog
+            .names
+            .iter()
+            .take(SHOWN)
+            .map(|name| -> Element<'a, Message> { text(name).size(13).into() }),
+    )
+    .spacing(2);
+    if dialog.names.len() > SHOWN {
+        names = names.push(text("…").size(13).style(theme::muted));
+    }
+    let buttons = row![
+        space().width(Fill),
+        pill(t(Text::Skip), theme::glass).on_press(Message::RedownloadAnswer(false)),
+        pill(t(Text::DownloadAgain), theme::primary).on_press(Message::RedownloadAnswer(true)),
+    ]
+    .spacing(8);
+    let content = column![
+        text(t(Text::RedownloadTitle)).size(15),
+        names,
+        text(t(Text::RedownloadQuestion))
+            .size(13)
+            .style(theme::muted),
+        checkbox(dialog.remember)
+            .label(t(Text::RedownloadRemember))
+            .size(18)
+            .text_size(13)
+            .style(theme::check)
+            .on_toggle(Message::RedownloadRemember),
+        buttons,
+    ]
+    .spacing(12)
+    .width(380);
+    container(content).padding(16).style(theme::dialog).into()
 }
 
 /// The crop window over the app; `None` when its track is gone.
@@ -1034,6 +1086,25 @@ fn settings_screen<'a>(state: &'a State, draft: &'a Draft) -> Element<'a, Messag
     };
 
     let settings = &draft.settings;
+    let again_position = draft
+        .redownload_thumb
+        .interpolate_with(|index| index, state.frame.unwrap_or_else(Instant::now));
+    let again_choice = |choice: Redownload, icon: svg::Handle, label: &'static str| {
+        (
+            icon,
+            label,
+            settings.redownload == choice,
+            Some(Message::Redownload(choice)),
+        )
+    };
+    let again = segmented(
+        vec![
+            again_choice(Redownload::Ask, icons::ask(), t(Text::RedownloadAsk)),
+            again_choice(Redownload::Again, icons::again(), t(Text::DownloadAgain)),
+            again_choice(Redownload::Skip, icons::skip(), t(Text::Skip)),
+        ],
+        again_position,
+    );
     let mut sound = row![field(
         t(Text::Format),
         format_pick(lang, settings.format, Message::Format)
@@ -1075,6 +1146,7 @@ fn settings_screen<'a>(state: &'a State, draft: &'a Draft) -> Element<'a, Messag
         ),
         sound,
         field(t(Text::Language), language_pick(lang, settings.language)),
+        field(t(Text::RedownloadLabel), again),
         checkbox(settings.clear_on_collection)
             .label(t(Text::ClearOnCollection))
             .size(18)
