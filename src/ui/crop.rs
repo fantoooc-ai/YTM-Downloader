@@ -28,6 +28,17 @@ pub enum Preset {
     Free,
 }
 
+impl Preset {
+    /// Where the preset sits in the switch.
+    pub fn index(self) -> f32 {
+        match self {
+            Preset::Square => 0.0,
+            Preset::Original => 1.0,
+            Preset::Free => 2.0,
+        }
+    }
+}
+
 /// The chosen preset and the part of the picture it keeps.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Selection {

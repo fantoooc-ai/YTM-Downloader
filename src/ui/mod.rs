@@ -39,6 +39,7 @@ pub struct State {
     configured: bool,
     /// The settings screen is open while this is set.
     draft: Option<Draft>,
+    crop_dialog: Option<CropDialog>,
     link: String,
     notice: Option<String>,
     /// 0 to 1 while a new notice fades in.
@@ -71,6 +72,14 @@ impl Place {
             Place::Custom => 2.0,
         }
     }
+}
+
+/// The crop window while it is open. The item keeps its frame until Done.
+struct CropDialog {
+    item: u64,
+    selection: Selection,
+    /// Where the thumb of the preset switch is: 0, 1 or 2, eased.
+    thumb: Animation<f32>,
 }
 
 /// The settings screen before it is saved.
@@ -216,8 +225,11 @@ pub enum Message {
     Check(u64, bool),
     Remove(u64),
     Edit(Field, String),
-    Preset(Preset),
+    OpenCrop,
+    CropPreset(Preset),
     CropFrame(Crop),
+    CropDone,
+    CropCancel,
     CoverInput(String),
     ApplyCover,
     CoverLoaded(u64, Result<CoverData, String>),
@@ -456,6 +468,7 @@ impl State {
             frameless,
             configured,
             draft,
+            crop_dialog: None,
             link: String::new(),
             notice: None,
             notice_fade: Animation::new(1.0)
@@ -488,6 +501,10 @@ impl State {
                 .draft
                 .as_ref()
                 .is_some_and(|draft| draft.thumb.is_animating(now))
+            || self
+                .crop_dialog
+                .as_ref()
+                .is_some_and(|dialog| dialog.thumb.is_animating(now))
     }
 
     fn lang(&self) -> Lang {
@@ -839,17 +856,48 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
                 *item.fields.get_mut(field) = value;
             }
         }
-        Message::Preset(preset) => {
-            if let Some(item) = state.selected_mut() {
-                let picture = item.cover.as_ref().map_or(Size::new(1, 1), |c| c.size);
-                item.crop = item.crop.switch(preset, picture);
+        Message::OpenCrop => {
+            if let Some(item) = state.selected()
+                && item.cover.is_some()
+                && !item.loading
+                && !item.busy()
+            {
+                let (item, selection) = (item.id, item.crop);
+                state.crop_dialog = Some(CropDialog {
+                    item,
+                    selection,
+                    thumb: Animation::new(selection.preset.index())
+                        .duration(Duration::from_millis(220))
+                        .easing(Easing::EaseOutCubic),
+                });
+            }
+        }
+        Message::CropPreset(preset) => {
+            if let Some(dialog) = &mut state.crop_dialog
+                && let Some(cover) = state
+                    .items
+                    .iter()
+                    .find(|item| item.id == dialog.item)
+                    .and_then(|item| item.cover.as_ref())
+            {
+                dialog.selection = dialog.selection.switch(preset, cover.size);
+                dialog.thumb.go_mut(preset.index(), Instant::now());
             }
         }
         Message::CropFrame(frame) => {
-            if let Some(item) = state.selected_mut() {
-                item.crop.crop = frame;
+            if let Some(dialog) = &mut state.crop_dialog {
+                dialog.selection.crop = frame;
             }
         }
+        Message::CropDone => {
+            if let Some(dialog) = state.crop_dialog.take()
+                && let Some(item) = state.item(dialog.item)
+                && !item.busy()
+            {
+                item.crop = dialog.selection;
+            }
+        }
+        Message::CropCancel => state.crop_dialog = None,
         Message::CoverInput(input) => {
             if let Some(item) = state.selected_mut() {
                 item.cover_input = input;
@@ -868,6 +916,10 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
                 match result {
                     Ok(cover) => item.set_cover(Some(cover)),
                     Err(e) => item.cover_error = Some(e),
+                }
+                // A frame drawn on the old picture does not fit the new one.
+                if state.crop_dialog.as_ref().is_some_and(|d| d.item == id) {
+                    state.crop_dialog = None;
                 }
             }
         }

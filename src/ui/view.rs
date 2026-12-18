@@ -2,20 +2,21 @@ use std::fmt;
 
 use iced::time::Instant;
 use iced::widget::{
-    button, checkbox, column, container, image, mouse_area, pick_list, progress_bar, row,
-    scrollable, space, stack, svg, text, text_editor, text_input,
+    button, center, checkbox, column, container, image, mouse_area, opaque, pick_list,
+    progress_bar, row, scrollable, space, stack, svg, text, text_editor, text_input,
 };
-use iced::{Center, Element, Fill, Length, Padding, mouse, window};
+use iced::{Center, Element, Fill, Length, Padding, Size, mouse, window};
 
+use crate::backend::cover::Crop;
 use crate::backend::ytdlp::{Format, Quality};
 
 use super::crop::{self, Preset};
 use super::icons;
-use super::jobs::{Provider, Stage};
+use super::jobs::{CoverData, Provider, Stage};
 use super::smooth::{self, Pane};
 use super::strings::{self, Lang, Text};
 use super::theme;
-use super::{Draft, Field, Item, LyricsStatus, Message, Place, Spotify, State, Status};
+use super::{CropDialog, Draft, Field, Item, LyricsStatus, Message, Place, Spotify, State, Status};
 
 const FORMATS: [Format; 5] = [
     Format::Opus,
@@ -30,6 +31,9 @@ const LIST_PORTION: u16 = 5;
 const EDITOR_PORTION: u16 = 8;
 const THUMB: u32 = 52;
 const COVER: u32 = 220;
+// The crop window: the picture box and the square of the result beside it.
+const CROP_PICTURE: Size = Size::new(440.0, 300.0);
+const CROP_RESULT: u32 = 140;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Language {
@@ -193,6 +197,50 @@ fn language_pick<'a>(ui: Lang, selected: Option<Lang>) -> Element<'a, Message> {
     })
 }
 
+/// A row of choices with a thumb that slides to the chosen one. Each choice is
+/// an icon, a label, whether it is chosen and what pressing it does (`None`
+/// locks it). `position` is the eased index of the chosen one.
+fn segmented<'a>(
+    choices: Vec<(svg::Handle, &'static str, bool, Option<Message>)>,
+    position: f32,
+) -> Element<'a, Message> {
+    let count = choices.len() as f32;
+    let cells = choices
+        .into_iter()
+        .map(|(icon, label, active, press)| -> Element<'a, Message> {
+            let content = row![
+                svg(icon)
+                    .width(16)
+                    .height(16)
+                    .style(theme::segment_icon(active)),
+                text(label).size(14),
+            ]
+            .spacing(8)
+            .align_y(Center);
+            button(container(content).center_x(Fill))
+                .padding([10, 14])
+                .width(Fill)
+                .style(theme::segment(active))
+                .on_press_maybe(press)
+                .into()
+        });
+    // Cells touch, so the thumb is exactly one cell wide and moves in cells.
+    // A portion of 0 would make the slot take the whole width, so at least 1.
+    let portion = |share: f32| Length::FillPortion(((share * 1000.0).round() as u16).max(1));
+    let thumb = row![
+        space().width(portion(position)),
+        container(space())
+            .style(theme::thumb)
+            .width(portion(1.0))
+            .height(Fill),
+        space().width(portion(count - 1.0 - position)),
+    ];
+    container(stack![row(cells), thumb])
+        .padding(4)
+        .style(theme::track)
+        .into()
+}
+
 // Screens
 
 pub(super) fn view(state: &State) -> Element<'_, Message> {
@@ -217,11 +265,82 @@ pub(super) fn view(state: &State) -> Element<'_, Message> {
         .width(Fill)
         .height(Fill)
         .style(theme::backdrop);
+    let page: Element<'_, Message> = match state
+        .crop_dialog
+        .as_ref()
+        .and_then(|dialog| crop_window(state, dialog))
+    {
+        Some(window) => stack![page, opaque(center(opaque(window)).style(theme::scrim))].into(),
+        None => page.into(),
+    };
     if state.frameless {
         stack![page, resize_edges()].into()
     } else {
-        page.into()
+        page
     }
+}
+
+/// The crop window over the app; `None` when its track is gone.
+fn crop_window<'a>(state: &'a State, dialog: &'a CropDialog) -> Option<Element<'a, Message>> {
+    let cover = state
+        .items
+        .iter()
+        .find(|item| item.id == dialog.item)?
+        .cover
+        .as_ref()?;
+    let t = |key| strings::text(state.lang(), key);
+    let picture = crop::cropper(
+        cover.preview.clone(),
+        cover.size,
+        dialog.selection,
+        CROP_PICTURE,
+        Some(Message::CropFrame),
+    );
+    let result = column![
+        text(t(Text::CropResult)).size(12).style(theme::muted),
+        cover_picture(cover, dialog.selection.crop, CROP_RESULT, 8.0),
+    ]
+    .spacing(5);
+    let choice = |preset, icon, label| {
+        (
+            icon,
+            label,
+            dialog.selection.preset == preset,
+            Some(Message::CropPreset(preset)),
+        )
+    };
+    let position = dialog
+        .thumb
+        .interpolate_with(|index| index, state.frame.unwrap_or_else(Instant::now));
+    let presets = segmented(
+        vec![
+            choice(Preset::Square, icons::square(), t(Text::CropSquare)),
+            choice(Preset::Original, icons::picture(), t(Text::CropOriginal)),
+            choice(Preset::Free, icons::free_frame(), t(Text::CropFree)),
+        ],
+        position,
+    );
+    let buttons = row![
+        space().width(Fill),
+        pill(t(Text::Cancel), theme::glass).on_press(Message::CropCancel),
+        pill(t(Text::Done), theme::primary).on_press(Message::CropDone),
+    ]
+    .spacing(8);
+    let content = column![
+        text(t(Text::Cover)).size(15),
+        row![
+            container(picture)
+                .center_x(CROP_PICTURE.width)
+                .center_y(CROP_PICTURE.height),
+            result,
+        ]
+        .spacing(16),
+        presets,
+        buttons,
+    ]
+    .spacing(14)
+    .width(CROP_PICTURE.width + 16.0 + CROP_RESULT as f32);
+    Some(card(content).into())
 }
 
 /// Minimise, maximise and close, for a window without a system title bar.
@@ -426,20 +545,23 @@ fn status_text(lang: Lang, item: &Item) -> String {
     }
 }
 
+/// What the cover will be once cropped, fitted into a `size` square.
+fn cover_picture(cover: &CoverData, crop: Crop, size: u32, radius: f32) -> Element<'_, Message> {
+    let part = crop::area(crop, cover.preview_size);
+    // Sized to the part itself: in a wider widget the cut off rest of the
+    // picture would show.
+    let scale = size as f32 / part.width.max(part.height) as f32;
+    let shown = image(cover.preview.clone())
+        .crop(part)
+        .width(part.width as f32 * scale)
+        .height(part.height as f32 * scale)
+        .border_radius(radius);
+    container(shown).center_x(size).center_y(size).into()
+}
+
 fn cover_image(item: &Item, size: u32, radius: f32) -> Element<'_, Message> {
     match &item.cover {
-        Some(cover) => {
-            let part = crop::area(item.crop.crop, cover.preview_size);
-            // Sized to the part itself: in a wider widget the cut off rest
-            // of the picture would show.
-            let scale = size as f32 / part.width.max(part.height) as f32;
-            let shown = image(cover.preview.clone())
-                .crop(part)
-                .width(part.width as f32 * scale)
-                .height(part.height as f32 * scale)
-                .border_radius(radius);
-            container(shown).center_x(size).center_y(size).into()
-        }
+        Some(cover) => cover_picture(cover, item.crop.crop, size, radius),
         None => container(text("♪").size(size / 3))
             .center_x(size)
             .center_y(size)
@@ -576,18 +698,8 @@ fn editor(state: &State) -> Element<'_, Message> {
         .width(COVER);
     cover = cover
         .push(
-            checkbox(item.crop.preset == Preset::Square)
-                .label(t(Text::SquareCover))
-                .size(18)
-                .text_size(13)
-                .style(theme::check)
-                .on_toggle_maybe(editable.then_some(|square| {
-                    Message::Preset(if square {
-                        Preset::Square
-                    } else {
-                        Preset::Original
-                    })
-                })),
+            pill(t(Text::CropCover), theme::glass)
+                .on_press_maybe((editable && item.cover.is_some()).then_some(Message::OpenCrop)),
         )
         .push(
             text_input(t(Text::CoverSource), &item.cover_input)
@@ -860,53 +972,30 @@ fn settings_screen<'a>(state: &'a State, draft: &'a Draft) -> Element<'a, Messag
     };
 
     let can_move = !state.working() && !state.updating;
-    let segment = |place: Place, icon: svg::Handle, label: &'static str| -> Element<'a, Message> {
-        let active = draft.place == place;
-        let content = row![
-            svg(icon)
-                .width(16)
-                .height(16)
-                .style(theme::segment_icon(active)),
-            text(label).size(14),
-        ]
-        .spacing(8)
-        .align_y(Center);
-        button(container(content).center_x(Fill))
-            .padding([10, 14])
-            .width(Fill)
-            .style(theme::segment(draft.place == place))
-            .on_press_maybe(can_move.then_some(Message::Place(place)))
-            .into()
-    };
-    // Cells touch, so the thumb is exactly a third of the width and moves in
-    // thirds; its offset is the eased position 0..2.
+    // The thumb's offset is the eased position 0..2.
     let position = draft
         .thumb
         .interpolate_with(|index| index, state.frame.unwrap_or_else(Instant::now));
-    // A portion of 0 would make the slot take the whole width, so at least 1.
-    let portion = |share: f32| Length::FillPortion(((share * 1000.0).round() as u16).max(1));
-    let thumb = row![
-        space().width(portion(position)),
-        container(space())
-            .style(theme::thumb)
-            .width(portion(1.0))
-            .height(Fill),
-        space().width(portion(2.0 - position)),
-    ];
-    let slider = container(stack![
-        row![
-            segment(Place::System, icons::settings(), t(Text::StorageSystem)),
-            segment(
+    let choice = |place: Place, icon: svg::Handle, label: &'static str| {
+        (
+            icon,
+            label,
+            draft.place == place,
+            can_move.then_some(Message::Place(place)),
+        )
+    };
+    let slider = segmented(
+        vec![
+            choice(Place::System, icons::settings(), t(Text::StorageSystem)),
+            choice(
                 Place::Portable,
                 icons::app_window(),
-                t(Text::StoragePortable)
+                t(Text::StoragePortable),
             ),
-            segment(Place::Custom, icons::folder_plus(), t(Text::StorageCustom)),
+            choice(Place::Custom, icons::folder_plus(), t(Text::StorageCustom)),
         ],
-        thumb,
-    ])
-    .padding(4)
-    .style(theme::track);
+        position,
+    );
 
     let place: Element<'a, Message> = match draft.place {
         Place::System => folders(crate::settings::Storage::System).into(),
