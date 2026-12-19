@@ -1062,6 +1062,16 @@ fn footer(state: &State) -> Element<'_, Message> {
     card(bar).padding([12, 16]).width(Fill).into()
 }
 
+/// A downloaded program and what it is for.
+fn tool<'a>(name: &'static str, purpose: &'a str) -> Element<'a, Message> {
+    column![
+        text(name).size(13),
+        text(purpose).size(12).style(theme::muted)
+    ]
+    .spacing(2)
+    .into()
+}
+
 fn settings_screen<'a>(state: &'a State, draft: &'a Draft) -> Element<'a, Message> {
     let lang = state.lang();
     let t = |key| strings::text(lang, key);
@@ -1215,6 +1225,16 @@ fn settings_screen<'a>(state: &'a State, draft: &'a Draft) -> Element<'a, Messag
                 .style(theme::muted),
         ]
         .spacing(4),
+        field(
+            t(Text::ToolsLabel),
+            column![
+                tool("yt-dlp", t(Text::ToolYtDlp)),
+                tool("ffmpeg", t(Text::ToolFfmpeg)),
+                tool("Deno", t(Text::ToolDeno)),
+                text(t(Text::ToolsHint)).size(12).style(theme::muted),
+            ]
+            .spacing(10),
+        ),
         buttons,
         text(state.notice.clone().unwrap_or_default()).style(theme::danger_text),
     ]
