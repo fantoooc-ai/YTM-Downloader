@@ -64,6 +64,33 @@ impl Redownload {
     }
 }
 
+/// What draws the window; read at the start, so a change needs a restart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Render {
+    #[default]
+    Gpu,
+    Cpu,
+}
+
+impl Render {
+    /// Where the choice sits in the switch.
+    pub fn index(self) -> f32 {
+        match self {
+            Render::Gpu => 0.0,
+            Render::Cpu => 1.0,
+        }
+    }
+
+    /// The value for iced's `ICED_BACKEND`: tried in order, so the other one
+    /// is the fallback when the first cannot start.
+    pub fn backends(self) -> &'static str {
+        match self {
+            Render::Gpu => "wgpu,tiny-skia",
+            Render::Cpu => "tiny-skia,wgpu",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -83,6 +110,7 @@ pub struct Settings {
     /// Eased wheel scrolling in the list and the editor.
     pub smooth_scroll: bool,
     pub redownload: Redownload,
+    pub render: Render,
 }
 
 impl Default for Settings {
@@ -100,6 +128,7 @@ impl Default for Settings {
             clear_on_collection: true,
             smooth_scroll: true,
             redownload: Redownload::Ask,
+            render: Render::Gpu,
         }
     }
 }
@@ -188,6 +217,14 @@ mod tests {
         assert_eq!(settings.download_dir, Settings::default().download_dir);
         assert_eq!(settings.language, None);
         assert_eq!(settings.redownload, Redownload::Ask);
+        assert_eq!(settings.render, Render::Gpu);
+    }
+
+    #[test]
+    fn each_render_names_its_first_backend() {
+        assert!(Render::Gpu.backends().starts_with("wgpu"));
+        assert!(Render::Cpu.backends().starts_with("tiny-skia"));
+        assert_eq!(Render::Gpu.index() + 1.0, Render::Cpu.index());
     }
 
     #[test]

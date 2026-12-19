@@ -26,7 +26,7 @@ use crate::backend::lyrics::Lyrics;
 use crate::backend::matching::Candidate;
 use crate::backend::spotify::SpotifyTrack;
 use crate::backend::ytdlp::{CancelToken, Format, Quality, TrackInfo, UpdateResult};
-use crate::settings::{self, Redownload, Settings, Storage};
+use crate::settings::{self, Redownload, Render, Settings, Storage};
 use crop::{Preset, Selection};
 use jobs::{CoverData, Entry, Loaded, Provider, Stage};
 use strings::{Lang, Text};
@@ -38,6 +38,8 @@ pub struct State {
     mode: Mode,
     /// The system title bar is off and the app draws its own buttons.
     frameless: bool,
+    /// The renderer the program started with; a choice that differs needs a restart.
+    render_at_start: Render,
     /// `false` until the first-launch screen is saved.
     configured: bool,
     /// The settings screen is open while this is set.
@@ -103,6 +105,8 @@ struct Draft {
     thumb: Animation<f32>,
     /// The same for the switch of what to do with tracks that are already Done.
     redownload_thumb: Animation<f32>,
+    /// The same for the switch of the renderer.
+    render_thumb: Animation<f32>,
     custom: String,
     settings: Settings,
 }
@@ -120,6 +124,9 @@ impl Draft {
                 .duration(Duration::from_millis(220))
                 .easing(Easing::EaseOutCubic),
             redownload_thumb: Animation::new(settings.redownload.index())
+                .duration(Duration::from_millis(220))
+                .easing(Easing::EaseOutCubic),
+            render_thumb: Animation::new(settings.render.index())
                 .duration(Duration::from_millis(220))
                 .easing(Easing::EaseOutCubic),
             custom,
@@ -240,6 +247,7 @@ pub enum Message {
     SystemMode(Mode),
     SmoothScroll(bool),
     Redownload(Redownload),
+    SetRender(Render),
     RedownloadRemember(bool),
     /// `true` downloads the Done tracks again, `false` leaves them out.
     RedownloadAnswer(bool),
@@ -327,8 +335,17 @@ fn trim_memory() {
 fn trim_memory() {}
 
 pub fn run() -> iced::Result {
-    // Known before the window opens, so there is no flash of a title bar.
-    let frameless = settings::load().is_some_and(|(_, settings)| settings.own_window_buttons);
+    let loaded = settings::load();
+    // Known before the window opens, so there is no flash of a title bar, and
+    // iced picks its renderer from the environment as the window opens. One
+    // already set (a test of the user's) wins.
+    let frameless = loaded.as_ref().is_some_and(|(_, s)| s.own_window_buttons);
+    if std::env::var_os("ICED_BACKEND").is_none() {
+        let render = loaded.map_or(Render::default(), |(_, s)| s.render);
+        // SAFETY: the first thing the program does, before any thread exists,
+        // so nothing reads the environment at the same time.
+        unsafe { std::env::set_var("ICED_BACKEND", render.backends()) };
+    }
     iced::application(State::new, update, view::view)
         .title(|state: &State| strings::text(state.lang(), Text::AppTitle).to_owned())
         .theme(|state: &State| Some(theme::app(state.mode)))
@@ -573,12 +590,14 @@ impl State {
         let (storage, settings) = loaded.unwrap_or((Storage::System, Settings::default()));
         let draft = (!configured).then(|| Draft::of(&storage, &settings));
         let frameless = settings.own_window_buttons;
+        let render_at_start = settings.render;
         let state = Self {
             settings,
             storage,
             system_lang: Lang::system(),
             mode: Mode::None,
             frameless,
+            render_at_start,
             configured,
             draft,
             crop_dialog: None,
@@ -616,7 +635,9 @@ impl State {
                     || item.leaving()
             })
             || self.draft.as_ref().is_some_and(|draft| {
-                draft.thumb.is_animating(now) || draft.redownload_thumb.is_animating(now)
+                draft.thumb.is_animating(now)
+                    || draft.redownload_thumb.is_animating(now)
+                    || draft.render_thumb.is_animating(now)
             })
             || self
                 .crop_dialog
@@ -902,6 +923,12 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
                 draft
                     .redownload_thumb
                     .go_mut(choice.index(), Instant::now());
+            }
+        }
+        Message::SetRender(render) => {
+            if let Some(draft) = &mut state.draft {
+                draft.settings.render = render;
+                draft.render_thumb.go_mut(render.index(), Instant::now());
             }
         }
         Message::RedownloadRemember(on) => {

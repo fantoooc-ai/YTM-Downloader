@@ -9,7 +9,7 @@ use iced::{Center, Element, Fill, Length, Padding, Size, mouse, window};
 
 use crate::backend::cover::Crop;
 use crate::backend::ytdlp::{Format, Quality};
-use crate::settings::Redownload;
+use crate::settings::{Redownload, Render};
 
 use super::collapse::collapse;
 use super::crop::{self, Preset};
@@ -1206,6 +1206,28 @@ fn settings_screen<'a>(state: &'a State, draft: &'a Draft) -> Element<'a, Messag
         ],
         again_position,
     );
+    let render_position = draft
+        .render_thumb
+        .interpolate_with(|index| index, state.frame.unwrap_or_else(Instant::now));
+    let render_choice = |choice: Render, icon: svg::Handle, label: &'static str| {
+        (
+            icon,
+            label,
+            settings.render == choice,
+            Some(Message::SetRender(choice)),
+        )
+    };
+    let render = segmented(
+        vec![
+            render_choice(Render::Gpu, icons::monitor(), t(Text::RenderGpu)),
+            render_choice(Render::Cpu, icons::chip(), t(Text::RenderCpu)),
+        ],
+        render_position,
+    );
+    let mut render = column![render].spacing(6);
+    if settings.render != state.render_at_start {
+        render = render.push(text(t(Text::RenderRestart)).size(12).style(theme::muted));
+    }
     let mut sound = row![field(
         t(Text::Format),
         format_pick(lang, settings.format, Message::Format)
@@ -1248,6 +1270,7 @@ fn settings_screen<'a>(state: &'a State, draft: &'a Draft) -> Element<'a, Messag
         sound,
         field(t(Text::Language), language_pick(lang, settings.language)),
         field(t(Text::RedownloadLabel), again),
+        field(t(Text::RenderLabel), render),
         checkbox(settings.clear_on_collection)
             .label(t(Text::ClearOnCollection))
             .size(18)
