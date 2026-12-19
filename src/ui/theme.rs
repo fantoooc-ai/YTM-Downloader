@@ -444,6 +444,13 @@ fn segment_ink(t: &Tone, active: bool) -> Color {
 }
 
 /// An icon next to a segment label, in the label's colour.
+/// An icon on a plain button, in the text colour.
+pub fn icon(theme: &Theme, _: svg::Status) -> svg::Style {
+    svg::Style {
+        color: Some(tone(theme).text),
+    }
+}
+
 pub fn segment_icon(active: bool) -> impl Fn(&Theme, svg::Status) -> svg::Style {
     move |theme, _| svg::Style {
         color: Some(segment_ink(&tone(theme), active)),
