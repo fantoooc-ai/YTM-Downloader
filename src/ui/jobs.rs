@@ -4,6 +4,7 @@ use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
+use std::time::Duration;
 
 use iced::futures::channel::mpsc::{self, UnboundedSender};
 use iced::widget::image::Handle;
@@ -116,6 +117,15 @@ fn spawn(job: impl FnOnce(Sender) + Send + 'static) -> Task<Message> {
     let (sender, receiver) = mpsc::unbounded();
     thread::spawn(move || job(sender));
     Task::run(receiver, |message| message)
+}
+
+/// Asks for `Message::TrimMemory` a moment later, when the renderer has let go
+/// of the pictures of the tracks that were just dropped.
+pub fn trim_later() -> Task<Message> {
+    spawn(|sender| {
+        thread::sleep(Duration::from_millis(700));
+        send(&sender, Message::TrimMemory);
+    })
 }
 
 fn percent(done: u64, total: Option<u64>) -> Option<u8> {

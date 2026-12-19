@@ -277,6 +277,8 @@ pub enum Message {
     CropPicture(u64, Handle),
     /// The sharp preview of the cover with these bytes, `None` when it failed.
     Sharp(Arc<Vec<u8>>, Option<(Handle, Size<u32>)>),
+    /// A while after many tracks were dropped.
+    TrimMemory,
     CropDone,
     CropCancel,
     CoverInput(String),
@@ -305,6 +307,24 @@ pub enum Message {
 }
 
 const MIN_WINDOW: Size = Size::new(880.0, 560.0);
+/// Tracks dropped at once (a cleared list, a replaced album) that are worth
+/// giving their memory back for.
+const BULK_DROP: usize = 8;
+
+/// Gives the freed pages of the heap back to the system. glibc keeps them in
+/// its arenas, so a cleared list of 300 tracks stayed about 20 MB larger than
+/// an empty window.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn trim_memory() {
+    unsafe extern "C" {
+        fn malloc_trim(pad: usize) -> std::ffi::c_int;
+    }
+    // SAFETY: a plain glibc call that takes no pointers.
+    unsafe { malloc_trim(0) };
+}
+
+#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+fn trim_memory() {}
 
 pub fn run() -> iced::Result {
     // Known before the window opens, so there is no flash of a title bar.
@@ -725,6 +745,7 @@ fn start_download(state: &mut State, again: bool) -> Task<Message> {
 /// Starts the fade of a notice that just changed, then does the real work.
 fn update(state: &mut State, message: Message) -> Task<Message> {
     let before = state.notice.clone();
+    let tracks = state.items.len();
     let task = handle(state, message);
     if state.notice.is_some() && state.notice != before {
         state.notice_fade = Animation::new(0.0)
@@ -733,7 +754,12 @@ fn update(state: &mut State, message: Message) -> Task<Message> {
         state.notice_fade.go_mut(1.0, Instant::now());
         state.frame.get_or_insert_with(Instant::now);
     }
-    Task::batch([task, sharpen(state)])
+    let trim = if tracks.saturating_sub(state.items.len()) >= BULK_DROP {
+        jobs::trim_later()
+    } else {
+        Task::none()
+    };
+    Task::batch([task, sharpen(state), trim])
 }
 
 /// Only the selected track keeps a sharp preview: drops the others and makes
@@ -1097,6 +1123,7 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
                 dialog.selection.crop = frame;
             }
         }
+        Message::TrimMemory => trim_memory(),
         Message::Sharp(bytes, made) => {
             state
                 .sharpening
