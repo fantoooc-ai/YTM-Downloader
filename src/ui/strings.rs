@@ -40,6 +40,11 @@ pub enum Text {
     WindowButtons,
     ClearOnCollection,
     WindowButtonsHint,
+    ToolsLabel,
+    ToolYtDlp,
+    ToolFfmpeg,
+    ToolDeno,
+    ToolsHint,
     SmoothScroll,
     SmoothScrollHint,
     RedownloadLabel,
@@ -159,6 +164,26 @@ pub fn text(lang: Lang, key: Text) -> &'static str {
         Text::SmoothScrollHint => (
             "The lyrics box grows with its text while this is on.",
             "Пока включено, поле текста песни растёт вместе с текстом.",
+        ),
+        Text::ToolsLabel => (
+            "Programs the app downloads",
+            "Программы, которые скачивает приложение",
+        ),
+        Text::ToolYtDlp => (
+            "Gets the audio and the track details from YouTube.",
+            "Получает звук и сведения о треке с YouTube.",
+        ),
+        Text::ToolFfmpeg => (
+            "Converts the audio to the chosen format and writes the tags and the cover.",
+            "Переводит звук в выбранный формат, записывает теги и обложку.",
+        ),
+        Text::ToolDeno => (
+            "Runs the scripts YouTube requires before it gives out audio; yt-dlp uses it.",
+            "Выполняет скрипты, которые YouTube требует перед выдачей звука; им пользуется yt-dlp.",
+        ),
+        Text::ToolsHint => (
+            "Each is downloaded once, on first use, into the program's data folder. ffmpeg and Deno are taken from the system when it has them.",
+            "Каждая скачивается один раз, при первом использовании, в папку данных программы. ffmpeg и Deno берутся из системы, если они там есть.",
         ),
         Text::WindowButtonsHint => (
             "For desktops that give windows no title bar. Drag the top bar to move the window.",
