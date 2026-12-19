@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs the debug build on a virtual screen with a fake yt-dlp (the sandbox cannot reach YouTube).
 # Needs: Xvfb, xdotool, imagemagick (import), ffmpeg, python3, and `cargo build` done.
-# Usage: [PRESET=1] scripts/gui-test.sh '<actions>'   e.g. 'click 64 352; shot a'  -> /tmp/a.png
+# Usage: [PRESET=1] [BIN=path] [BOOT=secs] scripts/gui-test.sh '<actions>'   e.g. 'click 64 352; shot a'  -> /tmp/a.png
 # Actions: click X Y | shot NAME | any xdotool command; $W is the window.
 # Fake link for an album: https://music.youtube.com/playlist?list=OLAK5uy_test
 # Windows must be focused with `xdotool windowfocus $W`, or typing is ignored.
@@ -18,8 +18,9 @@ ffmpeg -loglevel error -y -f lavfi -i "color=c=0xd23f6e:s=480x270,drawbox=x=0:y=
 Xvfb :99 -screen 0 1280x800x24 >/dev/null 2>&1 & X=$!
 python3 -m http.server 8765 --directory /tmp/covers >/dev/null 2>&1 & S=$!
 sleep 1
-"$ROOT/target/debug/ytm-downloader" >/tmp/app.log 2>&1 & A=$!
-sleep 5
+T0=$(date +%s%N)  # start of the app, in ns: scripts/perf.sh measures from here
+"${BIN:-$ROOT/target/debug/ytm-downloader}" >/tmp/app.log 2>&1 & A=$!
+sleep "${BOOT:-5}"
 W=$(xdotool search --sync --onlyvisible --pid $A | head -1)
 xdotool windowmove "$W" 0 0; xdotool windowfocus "$W"
 shot(){ sleep 1; import -window root "/tmp/$1.png"; }
