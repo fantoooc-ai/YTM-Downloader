@@ -1229,6 +1229,7 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
                     album: item.album.clone(),
                     number: item.number,
                     partial: true,
+                    lookup_song: item.spotify.is_none(),
                 };
                 return jobs::load(base, vec![(item.id, entry)]);
             }

@@ -67,6 +67,9 @@ pub struct Entry {
     pub number: Option<u32>,
     /// The list it came from has no artists and cover.
     pub partial: bool,
+    /// May be a clip: look for its song once the row is on screen, so a link is
+    /// not held up by the search.
+    pub lookup_song: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -191,6 +194,7 @@ fn entries(tools: &Tools, link: &Link, sender: &Sender) -> Result<Vec<Entry>> {
         album: title.clone().filter(|_| album),
         number: Some(number).filter(|_| album),
         partial,
+        lookup_song: false,
     };
 
     if link.source == Source::Spotify {
@@ -211,13 +215,10 @@ fn entries(tools: &Tools, link: &Link, sender: &Sender) -> Result<Vec<Entry>> {
     let cancel = CancelToken::default();
     Ok(
         match ytdlp::fetch_info(tools, &link.url(), link.kind, &cancel)? {
-            Info::Track(track) => vec![entry(
-                with_song(tools, track, &cancel),
-                None,
-                &None,
-                1,
-                false,
-            )],
+            Info::Track(track) => vec![Entry {
+                lookup_song: true,
+                ..entry(track, None, &None, 1, false)
+            }],
             Info::Playlist { title, tracks } => {
                 // YouTube Music names album playlists "Album - <title>".
                 let title =
@@ -270,6 +271,7 @@ fn details(tools: &Tools, entry: Entry) -> Loaded {
         mut track,
         mut spotify,
         partial,
+        lookup_song,
         ..
     } = entry;
     let mut error = None;
@@ -288,6 +290,9 @@ fn details(tools: &Tools, entry: Entry) -> Loaded {
             ),
         };
         error = result.err().map(|e| e.to_string());
+    }
+    if lookup_song && error.is_none() {
+        track = with_song(tools, track, &CancelToken::default());
     }
     // A missing cover only leaves the preview empty.
     let cover = track
