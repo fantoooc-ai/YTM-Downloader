@@ -295,6 +295,13 @@ pub(super) fn view(state: &State) -> Element<'_, Message> {
         .width(Fill)
         .height(Fill)
         .style(theme::backdrop);
+    // Only a press that no widget took reaches the area, so buttons, fields and
+    // scrollbars keep working.
+    let page: Element<'_, Message> = if cfg!(target_os = "linux") && state.settings.drag_anywhere {
+        mouse_area(page).on_press(Message::DragWindow).into()
+    } else {
+        page.into()
+    };
     let page: Element<'_, Message> = match state
         .crop_dialog
         .as_ref()
@@ -1213,6 +1220,21 @@ fn settings_screen<'a>(state: &'a State, draft: &'a Draft) -> Element<'a, Messag
             text(t(Text::SmoothScrollHint)).size(12).style(theme::muted),
         ]
         .spacing(4),
+        if cfg!(target_os = "linux") {
+            column![
+                checkbox(settings.drag_anywhere)
+                    .label(t(Text::DragAnywhere))
+                    .size(18)
+                    .text_size(13)
+                    .style(theme::check)
+                    .on_toggle(Message::DragAnywhere),
+                text(t(Text::DragAnywhereHint)).size(12).style(theme::muted),
+            ]
+            .spacing(4)
+            .into()
+        } else {
+            Element::from(space())
+        },
         column![
             checkbox(settings.own_window_buttons)
                 .label(t(Text::WindowButtons))

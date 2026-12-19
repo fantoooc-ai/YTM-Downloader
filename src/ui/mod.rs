@@ -233,6 +233,7 @@ pub enum Message {
     OwnButtons(bool),
     ClearOnCollection(bool),
     DragWindow,
+    DragAnywhere(bool),
     ToggleMaximize,
     CheckAll(bool),
     RemoveAll,
@@ -853,6 +854,11 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
         Message::OwnButtons(on) => {
             if let Some(draft) = &mut state.draft {
                 draft.settings.own_window_buttons = on;
+            }
+        }
+        Message::DragAnywhere(on) => {
+            if let Some(draft) = &mut state.draft {
+                draft.settings.drag_anywhere = on;
             }
         }
         Message::DragWindow => return window::oldest().and_then(window::drag),
