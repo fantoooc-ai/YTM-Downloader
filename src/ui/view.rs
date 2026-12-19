@@ -19,8 +19,8 @@ use super::smooth::{self, Pane};
 use super::strings::{self, Lang, Text};
 use super::theme;
 use super::{
-    CropDialog, Draft, Field, Item, LyricsStatus, Message, Place, RedownloadDialog, Spotify, State,
-    Status,
+    Clip, CropDialog, Draft, Field, Item, LyricsStatus, Message, Place, RedownloadDialog, Spotify,
+    State, Status,
 };
 
 const FORMATS: [Format; 5] = [
@@ -308,7 +308,7 @@ pub(super) fn view(state: &State) -> Element<'_, Message> {
         .and_then(|dialog| crop_window(state, dialog))
     {
         Some(window) => stack![page, opaque(center(opaque(window)).style(theme::scrim))].into(),
-        None => page.into(),
+        None => page,
     };
     let page: Element<'_, Message> = match state.redownload.as_ref() {
         Some(dialog) => stack![
@@ -794,6 +794,46 @@ fn list(state: &State) -> Element<'_, Message> {
         .into()
 }
 
+/// The button that looks for the clip frame of a song, and once it is found
+/// the switch between the album art and the clip frame.
+fn clip_control<'a>(state: &State, item: &'a Item, editable: bool) -> Element<'a, Message> {
+    let t = |key| strings::text(state.lang(), key);
+    match item.clip {
+        Clip::Found { shown } => {
+            let position = item
+                .clip_thumb
+                .interpolate_with(|index| index, state.frame.unwrap_or_else(Instant::now));
+            let choice = |clip: bool, icon, label| {
+                (
+                    icon,
+                    label,
+                    shown == clip,
+                    editable.then_some(Message::ShowClip(clip)),
+                )
+            };
+            segmented(
+                vec![
+                    choice(false, icons::picture(), t(Text::PictureAlbum)),
+                    choice(true, icons::clip(), t(Text::PictureClip)),
+                ],
+                position,
+            )
+        }
+        Clip::Searching => pill(t(Text::Searching), theme::glass).into(),
+        Clip::Idle | Clip::Missing => {
+            let button = pill(t(Text::ClipFrame), theme::glass)
+                .on_press_maybe(editable.then_some(Message::FindClip));
+            if item.clip == Clip::Missing {
+                column![button, text(t(Text::NoClip)).size(12).style(theme::muted)]
+                    .spacing(4)
+                    .into()
+            } else {
+                button.into()
+            }
+        }
+    }
+}
+
 fn editor(state: &State) -> Element<'_, Message> {
     let Some(item) = state.selected() else {
         return card(space())
@@ -807,6 +847,9 @@ fn editor(state: &State) -> Element<'_, Message> {
     let mut cover = column![cover_image(item, COVER, 16.0)]
         .spacing(8)
         .width(COVER);
+    if item.is_song() && item.cover.is_some() {
+        cover = cover.push(clip_control(state, item, editable));
+    }
     cover = cover
         .push(
             pill(t(Text::CropCover), theme::glass)

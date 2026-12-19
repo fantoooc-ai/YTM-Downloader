@@ -320,6 +320,30 @@ pub fn find(base: PathBuf, item: u64, source: SpotifyTrack) -> Task<Message> {
     })
 }
 
+/// The picture of a clip: for a YouTube thumbnail, or none, the biggest size
+/// (`cover::fetch` falls back to smaller ones); any other host is used as given.
+fn frame_url(clip: &TrackInfo) -> String {
+    match clip.thumbnail.as_deref() {
+        Some(url) if !url.starts_with("https://i.ytimg.com/") => url.to_owned(),
+        _ => format!("https://i.ytimg.com/vi/{}/maxresdefault.jpg", clip.id),
+    }
+}
+
+/// Looks for the clip of a song on YouTube Music and loads its frame. `None`
+/// is a normal answer: not every song has a clip.
+pub fn clip(base: PathBuf, item: u64, song: TrackInfo) -> Task<Message> {
+    spawn(move |sender| {
+        let tools = Tools::new(base);
+        let result = ensure_tools(&tools, false, &sender)
+            .and_then(|()| ytmusic::find_clip(&tools, &song, &CancelToken::default()))
+            .and_then(|clip| clip.map(|clip| load_cover(&frame_url(&clip))).transpose());
+        send(
+            &sender,
+            Message::ClipFound(item, result.map_err(|e| e.to_string())),
+        );
+    })
+}
+
 pub fn cover(item: u64, source: String) -> Task<Message> {
     spawn(move |sender| {
         let result = load_cover(&source).map_err(|e| e.to_string());
@@ -457,4 +481,41 @@ pub fn update(base: PathBuf) -> Task<Message> {
         });
         send(&sender, Message::Updated(result.map_err(|e| e.to_string())));
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn clip(thumbnail: Option<&str>) -> TrackInfo {
+        TrackInfo {
+            id: "abc123".to_owned(),
+            url: String::new(),
+            title: String::new(),
+            artists: Vec::new(),
+            album: None,
+            year: None,
+            track_number: None,
+            genres: Vec::new(),
+            duration_secs: None,
+            thumbnail: thumbnail.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn a_youtube_clip_asks_for_the_biggest_frame() {
+        let url = "https://i.ytimg.com/vi/abc123/hq720.jpg?sqp=x";
+        for thumbnail in [None, Some(url)] {
+            assert_eq!(
+                frame_url(&clip(thumbnail)),
+                "https://i.ytimg.com/vi/abc123/maxresdefault.jpg"
+            );
+        }
+    }
+
+    #[test]
+    fn another_host_is_used_as_given() {
+        let url = "https://example.com/frame.jpg";
+        assert_eq!(frame_url(&clip(Some(url))), url);
+    }
 }
