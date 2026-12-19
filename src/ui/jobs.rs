@@ -16,7 +16,7 @@ use crate::backend::lyrics::Lyrics;
 use crate::backend::spotify::{self, Embed, SpotifyTrack};
 use crate::backend::tools::Tools;
 use crate::backend::ytdlp::{self, CancelToken, Format, Info, Quality, TrackInfo, UpdateResult};
-use crate::backend::{cover, genius, lyrics, matching, tags};
+use crate::backend::{cover, genius, lyrics, matching, tags, ytmusic};
 use crate::settings;
 
 use super::Message;
@@ -148,6 +148,25 @@ fn spotify_info(track: &SpotifyTrack) -> TrackInfo {
     }
 }
 
+/// A clip has no `track`, `artists` or `album`, so title, artist and year all
+/// sit in its title. The tags come from its song on YouTube Music when a
+/// search finds one; the id, link and picture stay the clip's. Any failure
+/// keeps the clip's own data.
+fn with_song(tools: &Tools, mut clip: TrackInfo, cancel: &CancelToken) -> TrackInfo {
+    if !clip.artists.is_empty() || clip.album.is_some() {
+        return clip;
+    }
+    if let Ok(Some(song)) = ytmusic::find_song(tools, &clip, cancel) {
+        clip.title = song.title;
+        clip.artists = song.artists;
+        clip.album = song.album;
+        clip.year = song.year;
+        clip.track_number = song.track_number;
+        clip.genres = song.genres;
+    }
+    clip
+}
+
 fn entries(tools: &Tools, link: &Link, sender: &Sender) -> Result<Vec<Entry>> {
     let album = link.kind == Kind::Album;
     let entry = |track, spotify, title: &Option<String>, number: u32, partial| Entry {
@@ -176,7 +195,13 @@ fn entries(tools: &Tools, link: &Link, sender: &Sender) -> Result<Vec<Entry>> {
     let cancel = CancelToken::default();
     Ok(
         match ytdlp::fetch_info(tools, &link.url(), link.kind, &cancel)? {
-            Info::Track(track) => vec![entry(track, None, &None, 1, false)],
+            Info::Track(track) => vec![entry(
+                with_song(tools, track, &cancel),
+                None,
+                &None,
+                1,
+                false,
+            )],
             Info::Playlist { title, tracks } => {
                 // YouTube Music names album playlists "Album - <title>".
                 let title =
