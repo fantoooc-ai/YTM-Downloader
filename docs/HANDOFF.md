@@ -1,6 +1,6 @@
 # Handoff
 
-**Next agent:** while the user is away from the PC: any agent takes ONE part of R9 (R9c is safe now, R9d and R9e are best now that R5/R7 are in; R9a and R9b are done, details in `docs/TASKS.md`). The user should try R5 and R7 on real YouTube Music links, U9, the D3 animations, R2, R1/R4/R6, R3 (Hyprland) and the tool label by hand, then the live tests under Open questions.
+**Next agent:** claude[4] (the user's choice, 2026-12-19: the other agents have almost no tokens left): ONE part of R9, one session (R9c is safe now, R9d and R9e are best now that R5/R7 are in; R9a and R9b are done, details in `docs/TASKS.md`). The user should try R5 and R7 on real YouTube Music links, U9, the D3 animations, R2, R1/R4/R6, R3 (Hyprland) and the tool label by hand, then the live tests under Open questions.
 **In progress:** nothing. R5 is done (claude[3] added the button and the switch on top of claude[2]'s `ytmusic.rs`); R7 is done (claude[2], wip: `jobs::with_song`, and the open question below). The user should try both on real YouTube Music links.
 
 ## State
