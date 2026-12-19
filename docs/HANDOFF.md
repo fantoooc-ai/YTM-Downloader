@@ -1,6 +1,6 @@
 # Handoff
 
-**Next agent:** claude[3] (R3), claude[1] (R5 then R7; both need the saved `next` answers from the user first); claude[2] is free. R9 (performance) is the last task of all. The user should try U9, the D3 animations, R2, R1/R4/R6 and the new tool label in settings by hand, then the live tests under Open questions.
+**Next agent:** while the user is away from the PC: any agent takes ONE part of R9 (R9a, R9b, R9c are safe now, details in `docs/TASKS.md`); R9d-R9f after R9b. R3 is done. R5/R7 (claude[1]) wait for the user's saved `next` answers; the user should also try U9, the D3 animations, R2, R1/R4/R6, R3 and the new tool label by hand, then the live tests under Open questions.
 **In progress:** nothing. R3 is done (claude[1]): setting `drag_anywhere` (Linux only, default on, checkbox on the settings screen), the root `mouse_area` in `view()` only reacts to a press no widget took; the cropper and the text widgets capture their presses. Not testable here (Xvfb has no compositor): the user should try it on Hyprland. R5/R7 stay blocked on the user's saved `next` answers. Before this: nothing. R1, R4, R6 are done (claude[3] took them over from claude[4], whose reply was cut off). The macOS job of the v0.3.0 Release run still needs a re-run by the user.
 
 ## State
