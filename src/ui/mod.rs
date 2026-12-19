@@ -143,6 +143,13 @@ struct Item {
     album: Option<String>,
     number: Option<u32>,
     cover: Option<CoverData>,
+    /// The picture that is not shown, once the clip frame is found: the album
+    /// art while the clip frame is shown, and the clip frame while the album
+    /// art is.
+    other_cover: Option<CoverData>,
+    clip: Clip,
+    /// 0 for the album art, 1 for the clip frame: the thumb of the switch.
+    clip_thumb: Animation<f32>,
     cover_input: String,
     cover_error: Option<String>,
     crop: Selection,
@@ -157,6 +164,18 @@ struct Item {
     /// 0 to 1 while the cursor is over the row.
     hover: Animation<f32>,
     status: Status,
+}
+
+/// Where the search for the clip of a song stands.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Clip {
+    Idle,
+    Searching,
+    Missing,
+    /// Both pictures are there; `shown` says the clip frame is the one in use.
+    Found {
+        shown: bool,
+    },
 }
 
 struct Spotify {
@@ -258,6 +277,9 @@ pub enum Message {
     CoverInput(String),
     ApplyCover,
     CoverLoaded(u64, Result<CoverData, String>),
+    FindClip,
+    ClipFound(u64, Result<Option<CoverData>, String>),
+    ShowClip(bool),
     LyricsAction(text_editor::Action),
     FetchLyrics(Provider),
     /// Replace the details and the cover with what the source says now.
@@ -381,6 +403,11 @@ impl Item {
             album: entry.album.clone(),
             number: entry.number,
             cover: None,
+            other_cover: None,
+            clip: Clip::Idle,
+            clip_thumb: Animation::new(0.0)
+                .duration(Duration::from_millis(220))
+                .easing(Easing::EaseOutCubic),
             cover_input: String::new(),
             cover_error: None,
             crop: Selection::of(Preset::Square),
@@ -411,6 +438,28 @@ impl Item {
             self.crop = Selection::of(self.crop.preset);
         }
         self.cover = cover;
+        // The two pictures were of the old one.
+        self.other_cover = None;
+        self.clip = Clip::Idle;
+        self.clip_thumb = Animation::new(0.0)
+            .duration(Duration::from_millis(220))
+            .easing(Easing::EaseOutCubic);
+    }
+
+    /// A song of YouTube Music, which may have a clip: a clip itself has no
+    /// artists or album, and a Spotify item has its own picture.
+    fn is_song(&self) -> bool {
+        self.spotify.is_none() && (!self.track.artists.is_empty() || self.album.is_some())
+    }
+
+    /// Shows the other picture; a frame drawn on a picture of another size
+    /// means nothing on this one.
+    fn swap_cover(&mut self) {
+        let size = |cover: &Option<CoverData>| cover.as_ref().map(|c| c.size);
+        if size(&self.cover) != size(&self.other_cover) {
+            self.crop = Selection::of(self.crop.preset);
+        }
+        std::mem::swap(&mut self.cover, &mut self.other_cover);
     }
 
     fn fill_fields(&mut self) {
@@ -537,6 +586,7 @@ impl State {
                 item.progress.is_animating(now)
                     || item.appear.is_animating(now)
                     || item.hover.is_animating(now)
+                    || item.clip_thumb.is_animating(now)
                     || item.leaving()
             })
             || self.draft.as_ref().is_some_and(|draft| {
@@ -1054,6 +1104,53 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
                 if state.crop_dialog.as_ref().is_some_and(|d| d.item == id) {
                     state.crop_dialog = None;
                 }
+            }
+        }
+        Message::FindClip => {
+            let base = state.base();
+            if let Some(item) = state.selected_mut()
+                && item.is_song()
+                && item.cover.is_some()
+                && !item.loading
+                && !item.busy()
+                && matches!(item.clip, Clip::Idle | Clip::Missing)
+            {
+                item.clip = Clip::Searching;
+                item.cover_error = None;
+                return jobs::clip(base, item.id, item.track.clone());
+            }
+        }
+        Message::ClipFound(id, result) => {
+            if let Some(item) = state.item(id) {
+                match result {
+                    Ok(Some(frame)) => {
+                        // The old picture waits in `other_cover`.
+                        item.other_cover = Some(frame);
+                        item.swap_cover();
+                        item.clip = Clip::Found { shown: true };
+                        item.clip_thumb.go_mut(1.0, Instant::now());
+                    }
+                    Ok(None) => item.clip = Clip::Missing,
+                    Err(e) => {
+                        item.clip = Clip::Missing;
+                        item.cover_error = Some(e);
+                    }
+                }
+                if state.crop_dialog.as_ref().is_some_and(|d| d.item == id) {
+                    state.crop_dialog = None;
+                }
+            }
+        }
+        Message::ShowClip(clip) => {
+            if let Some(item) = state.selected_mut()
+                && let Clip::Found { shown } = item.clip
+                && shown != clip
+                && !item.busy()
+            {
+                item.swap_cover();
+                item.clip = Clip::Found { shown: clip };
+                item.clip_thumb
+                    .go_mut(if clip { 1.0 } else { 0.0 }, Instant::now());
             }
         }
         Message::LyricsAction(action) => {

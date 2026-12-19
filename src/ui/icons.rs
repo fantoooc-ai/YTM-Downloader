@@ -20,6 +20,8 @@ const AGAIN: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24
 
 const SKIP: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 5.5 14 12l-8.5 6.5z"/><path d="M19 5v14"/></svg>"#;
 
+const CLIP: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M10 9.5l5 2.5-5 2.5z"/></svg>"#;
+
 pub fn settings() -> Handle {
     Handle::from_memory(SETTINGS)
 }
@@ -54,4 +56,8 @@ pub fn again() -> Handle {
 
 pub fn skip() -> Handle {
     Handle::from_memory(SKIP)
+}
+
+pub fn clip() -> Handle {
+    Handle::from_memory(CLIP)
 }
