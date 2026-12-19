@@ -40,6 +40,8 @@ pub enum Text {
     WindowButtons,
     ClearOnCollection,
     WindowButtonsHint,
+    DragAnywhere,
+    DragAnywhereHint,
     ToolsLabel,
     ToolYtDlp,
     ToolFfmpeg,
@@ -184,6 +186,14 @@ pub fn text(lang: Lang, key: Text) -> &'static str {
         Text::ToolsHint => (
             "Each is downloaded once, on first use, into the program's data folder. ffmpeg and Deno are taken from the system when it has them.",
             "Каждая скачивается один раз, при первом использовании, в папку данных программы. ffmpeg и Deno берутся из системы, если они там есть.",
+        ),
+        Text::DragAnywhere => (
+            "Move the window by any empty area",
+            "Двигать окно за любое пустое место",
+        ),
+        Text::DragAnywhereHint => (
+            "For desktops without a window title bar, such as Hyprland. Buttons, fields and scrollbars work as usual.",
+            "Для окружений без заголовка окна, например Hyprland. Кнопки, поля и полосы прокрутки работают как обычно.",
         ),
         Text::WindowButtonsHint => (
             "For desktops that give windows no title bar. Drag the top bar to move the window.",
