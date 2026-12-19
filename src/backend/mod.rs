@@ -8,3 +8,4 @@ pub mod spotify;
 pub mod tags;
 pub mod tools;
 pub mod ytdlp;
+pub mod ytmusic;

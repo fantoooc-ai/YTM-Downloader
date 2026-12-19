@@ -25,12 +25,26 @@ pub struct Candidate {
     pub score: f64,
 }
 
-/// Candidates sorted best first. The search result list of YouTube Music has
-/// no artists or length, so each hit is looked up with its own yt-dlp call
-/// (in parallel). Hits that fail to load are skipped; the error is returned
-/// only if none loaded.
+/// Candidates sorted best first.
 pub fn find(tools: &Tools, spotify: &SpotifyTrack, cancel: &CancelToken) -> Result<Vec<Candidate>> {
-    let hits = match fetch_info(tools, &search_url(spotify), Kind::Playlist, cancel)? {
+    let mut candidates: Vec<_> = search_tracks(tools, &search_url(spotify), cancel)?
+        .into_iter()
+        .map(|track| Candidate {
+            score: score(spotify, &track),
+            track,
+        })
+        .collect();
+    // Stable sort: equal scores keep the search engine's order.
+    candidates.sort_by(|a, b| b.score.total_cmp(&a.score));
+    Ok(candidates)
+}
+
+/// The hits of a search page in the order of the page. The search result list
+/// of YouTube Music has no artists or length, so each hit is looked up with its
+/// own yt-dlp call (in parallel). Hits that fail to load are skipped; the error
+/// is returned only if none loaded.
+pub fn search_tracks(tools: &Tools, url: &str, cancel: &CancelToken) -> Result<Vec<TrackInfo>> {
+    let hits = match fetch_info(tools, url, Kind::Playlist, cancel)? {
         Info::Playlist { tracks, .. } => tracks,
         Info::Track(track) => vec![track],
     };
@@ -50,14 +64,11 @@ pub fn find(tools: &Tools, spotify: &SpotifyTrack, cancel: &CancelToken) -> Resu
             .collect::<Vec<_>>()
     });
 
-    let mut candidates = Vec::new();
+    let mut found = Vec::new();
     let mut first_error = None;
     for result in results {
         match result {
-            Ok(Info::Track(track)) => candidates.push(Candidate {
-                score: score(spotify, &track),
-                track,
-            }),
+            Ok(Info::Track(track)) => found.push(track),
             Ok(Info::Playlist { .. }) => {}
             Err(Error::Cancelled) => return Err(Error::Cancelled),
             Err(e) => {
@@ -65,26 +76,29 @@ pub fn find(tools: &Tools, spotify: &SpotifyTrack, cancel: &CancelToken) -> Resu
             }
         }
     }
-    if candidates.is_empty()
+    if found.is_empty()
         && let Some(e) = first_error
     {
         return Err(e);
     }
-    // Stable sort: equal scores keep the search engine's order.
-    candidates.sort_by(|a, b| b.score.total_cmp(&a.score));
-    Ok(candidates)
+    Ok(found)
 }
 
-/// yt-dlp reads `#songs` as the "Songs" filter of the search page.
 fn search_url(spotify: &SpotifyTrack) -> String {
     let mut query = spotify.title.clone();
     for artist in &spotify.artists {
         query.push(' ');
         query.push_str(artist);
     }
+    section_url(&query, "songs")
+}
+
+/// yt-dlp reads `#songs` as the "Songs" filter of the search page; `videos`
+/// works the same way.
+pub fn section_url(query: &str, section: &str) -> String {
     format!(
-        "https://music.youtube.com/search?q={}#songs",
-        encode(&query)
+        "https://music.youtube.com/search?q={}#{section}",
+        encode(query)
     )
 }
 
@@ -108,7 +122,7 @@ fn score(spotify: &SpotifyTrack, candidate: &TrackInfo) -> f64 {
         + DURATION_WEIGHT * duration_score(spotify.duration_secs, candidate.duration_secs)
 }
 
-fn tokens(text: &str) -> Vec<String> {
+pub(super) fn tokens(text: &str) -> Vec<String> {
     text.split(|c: char| !c.is_alphanumeric())
         .filter(|word| !word.is_empty())
         .map(str::to_lowercase)
