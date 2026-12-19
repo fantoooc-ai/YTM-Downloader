@@ -3,7 +3,7 @@ use std::fmt;
 use iced::time::Instant;
 use iced::widget::{
     button, center, checkbox, column, container, image, mouse_area, opaque, pick_list,
-    progress_bar, row, scrollable, space, stack, svg, text, text_editor, text_input,
+    progress_bar, row, scrollable, space, stack, svg, text, text_editor, text_input, tooltip,
 };
 use iced::{Center, Element, Fill, Length, Padding, Size, mouse, window};
 
@@ -34,7 +34,11 @@ const FORMATS: [Format; 5] = [
 // minimum window size.
 const LIST_PORTION: u16 = 5;
 const EDITOR_PORTION: u16 = 8;
-const THUMB: u32 = 52;
+const THUMB: u32 = 44;
+// The width of the check and remove cells of a list row. Fixed, because a cell
+// that is `Fill` high but `Shrink` wide is laid out before the track button and
+// gets a height of 0; a fixed width defers it until the row height is known.
+const CELL: f32 = 34.0;
 const COVER: u32 = 220;
 // The crop window: the picture box and the square of the result beside it.
 const CROP_PICTURE: Size = Size::new(440.0, 300.0);
@@ -160,6 +164,25 @@ fn pill<'a>(
     style: fn(&iced::Theme, button::Status) -> button::Style,
 ) -> button::Button<'a, Message> {
     button(text(label).size(14)).padding([7, 14]).style(style)
+}
+
+/// A square glass button as tall as a `pill` (the line of its 14 px text plus
+/// the padding), with a tooltip.
+fn icon_button<'a>(icon: svg::Handle, tip: &'a str, on_press: Message) -> Element<'a, Message> {
+    const LINE: f32 = 14.0 * 1.3;
+    let button = button(svg(icon).width(LINE).height(LINE).style(theme::icon))
+        .padding(7)
+        .style(theme::glass)
+        .on_press(on_press);
+    tooltip(
+        button,
+        container(text(tip).size(12))
+            .padding([4, 8])
+            .style(theme::dialog),
+        tooltip::Position::Bottom,
+    )
+    .gap(6)
+    .into()
 }
 
 // Pickers
@@ -515,7 +538,7 @@ fn header(state: &State) -> Element<'_, Message> {
         language_pick(state.lang(), state.settings.language),
         pill(t(Text::CheckUpdates), theme::glass)
             .on_press_maybe(idle.then_some(Message::CheckUpdates)),
-        pill(t(Text::Settings), theme::glass).on_press(Message::OpenSettings),
+        icon_button(icons::settings(), t(Text::Settings), Message::OpenSettings),
     ]
     .spacing(10)
     .align_y(Center);
@@ -649,7 +672,7 @@ fn list_row<'a>(state: &'a State, item: &'a Item) -> Element<'a, Message> {
             .style(theme::muted_faded(appear)),
         text(status).size(12).style(status_style),
     ]
-    .spacing(2)
+    .spacing(1)
     .width(Fill);
     if let Status::Working(Stage::Downloading(Some(_))) = item.status {
         info = info.push(
@@ -663,27 +686,42 @@ fn list_row<'a>(state: &'a State, item: &'a Item) -> Element<'a, Message> {
         );
     }
     let selected = state.selected == Some(id);
+    // The whole cell toggles; a press on the box itself is taken by the box.
+    let check = button(
+        container(
+            checkbox(item.checked)
+                .style(theme::check)
+                .on_toggle_maybe(live.then_some(move |checked| Message::Check(id, checked))),
+        )
+        .center(Fill),
+    )
+    .width(CELL)
+    .height(Fill)
+    .padding(0)
+    .style(theme::ghost)
+    .on_press_maybe(live.then_some(Message::Check(id, !item.checked)));
+    let remove = button(container(text("×").size(16)).center(Fill))
+        .width(CELL)
+        .height(Fill)
+        .padding(0)
+        .style(theme::ghost)
+        .on_press_maybe((live && !item.busy()).then_some(Message::Remove(id)));
     let row = row![
-        checkbox(item.checked)
-            .style(theme::check)
-            .on_toggle_maybe(live.then_some(move |checked| Message::Check(id, checked))),
+        check,
         mouse_area(
             button(
-                row![cover_image(item, THUMB, 10.0), info]
+                row![cover_image(item, THUMB, 8.0), info]
                     .spacing(12)
                     .align_y(Center)
             )
-            .padding(8)
+            .padding(6)
             .style(theme::row_item(selected, hover))
             .width(Fill)
             .on_press_maybe(live.then_some(Message::Select(id)))
         )
         .on_enter(Message::Hover(id, true))
         .on_exit(Message::Hover(id, false)),
-        button(text("×").size(16))
-            .style(theme::ghost)
-            .padding([4, 9])
-            .on_press_maybe((live && !item.busy()).then_some(Message::Remove(id))),
+        remove,
     ]
     .spacing(6)
     .align_y(Center);
@@ -733,6 +771,8 @@ fn list(state: &State) -> Element<'_, Message> {
                 state,
                 Pane::List,
                 scrollable(column(state.items.iter().map(|item| list_row(state, item))).spacing(6))
+                    // The bar takes room of its own instead of lying on the x buttons.
+                    .spacing(4)
                     .style(theme::scroll)
                     .width(Fill),
             )
