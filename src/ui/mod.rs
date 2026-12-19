@@ -8,6 +8,7 @@ mod theme;
 mod view;
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 use iced::animation::{Animation, Easing};
@@ -51,6 +52,8 @@ pub struct State {
     tool: Option<(&'static str, Option<u8>)>,
     items: Vec<Item>,
     selected: Option<u64>,
+    /// The covers whose sharp preview is being made (by their bytes).
+    sharpening: Vec<Arc<Vec<u8>>>,
     next_id: u64,
     resolving: u32,
     downloading: Option<CancelToken>,
@@ -272,6 +275,8 @@ pub enum Message {
     CropPreset(Preset),
     CropFrame(Crop),
     CropPicture(u64, Handle),
+    /// The sharp preview of the cover with these bytes, `None` when it failed.
+    Sharp(Arc<Vec<u8>>, Option<(Handle, Size<u32>)>),
     CropDone,
     CropCancel,
     CoverInput(String),
@@ -566,6 +571,7 @@ impl State {
             tool: None,
             items: Vec::new(),
             selected: None,
+            sharpening: Vec::new(),
             next_id: 0,
             resolving: 0,
             downloading: None,
@@ -727,7 +733,33 @@ fn update(state: &mut State, message: Message) -> Task<Message> {
         state.notice_fade.go_mut(1.0, Instant::now());
         state.frame.get_or_insert_with(Instant::now);
     }
-    task
+    Task::batch([task, sharpen(state)])
+}
+
+/// Only the selected track keeps a sharp preview: drops the others and makes
+/// the missing ones.
+fn sharpen(state: &mut State) -> Task<Message> {
+    let selected = state.selected;
+    let mut wanted = Vec::new();
+    for item in &mut state.items {
+        for cover in [&mut item.cover, &mut item.other_cover]
+            .into_iter()
+            .flatten()
+        {
+            if Some(item.id) != selected {
+                cover.sharp = None;
+            } else if cover.sharp.is_none()
+                && !state
+                    .sharpening
+                    .iter()
+                    .any(|pending| Arc::ptr_eq(pending, &cover.bytes))
+            {
+                wanted.push(cover.bytes.clone());
+            }
+        }
+    }
+    state.sharpening.extend(wanted.iter().cloned());
+    Task::batch(wanted.into_iter().map(jobs::sharpen))
 }
 
 fn handle(state: &mut State, message: Message) -> Task<Message> {
@@ -1063,6 +1095,29 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
         Message::CropFrame(frame) => {
             if let Some(dialog) = &mut state.crop_dialog {
                 dialog.selection.crop = frame;
+            }
+        }
+        Message::Sharp(bytes, made) => {
+            state
+                .sharpening
+                .retain(|pending| !Arc::ptr_eq(pending, &bytes));
+            let selected = state.selected;
+            for item in state
+                .items
+                .iter_mut()
+                .filter(|item| Some(item.id) == selected)
+            {
+                for cover in [&mut item.cover, &mut item.other_cover]
+                    .into_iter()
+                    .flatten()
+                    .filter(|cover| Arc::ptr_eq(&cover.bytes, &bytes))
+                {
+                    // A failed decode keeps the small picture, so it is not tried again.
+                    cover.sharp = Some(
+                        made.clone()
+                            .unwrap_or_else(|| (cover.thumb.clone(), cover.thumb_size)),
+                    );
+                }
             }
         }
         Message::CropPicture(id, handle) => {

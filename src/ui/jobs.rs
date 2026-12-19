@@ -21,9 +21,11 @@ use crate::settings;
 
 use super::Message;
 
-/// The height of the preview, enough for its square part to fill the editor's
-/// cover; long playlists keep one of these per track.
+/// The height of the sharp preview, enough for its square part to fill the
+/// editor's cover; only the selected track keeps one.
 const PREVIEW_SIZE: u32 = 240;
+/// The height of the small picture of the list rows, which every track keeps.
+const THUMB_PICTURE: u32 = 96;
 /// The picture of the crop window at twice its size, for sharp screens.
 const CROP_PICTURE: (u32, u32) = (880, 600);
 /// Tracks of a collection looked up at the same time.
@@ -37,8 +39,22 @@ pub struct CoverData {
     pub bytes: Arc<Vec<u8>>,
     /// The size of the original, which the crop frame is measured in.
     pub size: Size<u32>,
-    pub preview: Handle,
-    pub preview_size: Size<u32>,
+    /// What the list rows show.
+    pub thumb: Handle,
+    pub thumb_size: Size<u32>,
+    /// The sharp preview of the editor, made by `sharpen` for the selected
+    /// track only: 300 of them took 140 MB.
+    pub sharp: Option<(Handle, Size<u32>)>,
+}
+
+impl CoverData {
+    /// The sharpest picture there is, with its size.
+    pub fn shown(&self) -> (&Handle, Size<u32>) {
+        match &self.sharp {
+            Some((handle, size)) => (handle, *size),
+            None => (&self.thumb, self.thumb_size),
+        }
+    }
 }
 
 /// One track of a link, before its details are loaded.
@@ -236,13 +252,16 @@ fn load_cover(source: &str) -> Result<CoverData> {
     let image = image::load_from_memory(&bytes)
         .map_err(|e| Error::Tool(format!("cannot use the cover image: {e}")))?;
     let size = Size::new(image.width(), image.height());
-    let preview = image.thumbnail(PREVIEW_SIZE * 2, PREVIEW_SIZE).into_rgba8();
-    let preview_size = Size::new(preview.width(), preview.height());
+    let thumb = image
+        .thumbnail(THUMB_PICTURE * 2, THUMB_PICTURE)
+        .into_rgba8();
+    let thumb_size = Size::new(thumb.width(), thumb.height());
     Ok(CoverData {
         bytes: Arc::new(bytes),
         size,
-        preview: Handle::from_rgba(preview.width(), preview.height(), preview.into_raw()),
-        preview_size,
+        thumb: Handle::from_rgba(thumb.width(), thumb.height(), thumb.into_raw()),
+        thumb_size,
+        sharp: None,
     })
 }
 
@@ -348,6 +367,19 @@ pub fn cover(item: u64, source: String) -> Task<Message> {
     spawn(move |sender| {
         let result = load_cover(&source).map_err(|e| e.to_string());
         send(&sender, Message::CoverLoaded(item, result));
+    })
+}
+
+/// The sharp preview of a cover for the editor; `None` when it cannot be decoded.
+pub fn sharpen(bytes: Arc<Vec<u8>>) -> Task<Message> {
+    spawn(move |sender| {
+        let made = image::load_from_memory(&bytes).ok().map(|image| {
+            let preview = image.thumbnail(PREVIEW_SIZE * 2, PREVIEW_SIZE).into_rgba8();
+            let size = Size::new(preview.width(), preview.height());
+            let handle = Handle::from_rgba(preview.width(), preview.height(), preview.into_raw());
+            (handle, size)
+        });
+        send(&sender, Message::Sharp(bytes, made));
     })
 }
 

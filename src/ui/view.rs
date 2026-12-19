@@ -375,7 +375,7 @@ fn crop_window<'a>(state: &'a State, dialog: &'a CropDialog) -> Option<Element<'
         .as_ref()?;
     let t = |key| strings::text(state.lang(), key);
     let picture = crop::cropper(
-        dialog.picture.as_ref().unwrap_or(&cover.preview).clone(),
+        dialog.picture.as_ref().unwrap_or(cover.shown().0).clone(),
         cover.size,
         dialog.selection,
         CROP_PICTURE,
@@ -632,11 +632,12 @@ fn status_text(lang: Lang, item: &Item) -> String {
 
 /// What the cover will be once cropped, fitted into a `size` square.
 fn cover_picture(cover: &CoverData, crop: Crop, size: u32, radius: f32) -> Element<'_, Message> {
-    let part = crop::area(crop, cover.preview_size);
+    let (handle, picture_size) = cover.shown();
+    let part = crop::area(crop, picture_size);
     // Sized to the part itself: in a wider widget the cut off rest of the
     // picture would show.
     let scale = size as f32 / part.width.max(part.height) as f32;
-    let shown = image(cover.preview.clone())
+    let shown = image(handle.clone())
         .crop(part)
         .width(part.width as f32 * scale)
         .height(part.height as f32 * scale)
