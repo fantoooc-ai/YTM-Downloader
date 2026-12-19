@@ -7,7 +7,11 @@ case "$args" in
 esac
 last="${@: -1}"
 if [[ "$args" == *"-J"* ]]; then
-  if [[ "$last" == *"list="* && -n "$FAKE_TRACKS" ]]; then
+  if [[ "$last" == *"music.youtube.com/search"* ]]; then
+    # the "Videos" section finds the clip of aaa111, the "Songs" section finds the song
+    [[ "$last" == *"#videos" ]] && hit=clipclip001 || hit=aaa111
+    echo "{\"_type\":\"playlist\",\"title\":\"search\",\"entries\":[{\"id\":\"$hit\",\"title\":\"hit\",\"url\":\"https://music.youtube.com/watch?v=$hit\"}]}"
+  elif [[ "$last" == *"list="* && -n "$FAKE_TRACKS" ]]; then
     # long album for scripts/perf.sh: FAKE_TRACKS=300
     echo '{"_type":"playlist","title":"Album - Test Album","entries":['
     for ((i = 1; i <= FAKE_TRACKS; i++)); do
@@ -23,6 +27,11 @@ if [[ "$args" == *"-J"* ]]; then
 J
   else
     id="${last##*v=}"; id="${id%%&*}"
+    if [ "$id" = clipclip001 ]; then
+      # a clip is a plain video: no artists, no album, its own picture
+      echo "{\"id\":\"$id\",\"title\":\"Artist One - First Song (official clip)\",\"webpage_url\":\"https://music.youtube.com/watch?v=$id\",\"duration\":3.0,\"thumbnail\":\"http://127.0.0.1:8765/b.jpg\"}"
+      exit 0
+    fi
     case "$id" in
       aaa111) t="First Song"; a='["Artist One","Artist Two"]'; img=a;;
       bbb222) t="Second Song"; a='["Artist Three"]'; img=b;;
