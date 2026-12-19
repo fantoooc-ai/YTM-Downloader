@@ -66,6 +66,8 @@ R1-R6; R2 is done; R5 is one task (scope set by the user, see Decisions).
 
 - 2026-12-19 user: R5/R7 go by way A: the user checked YouTube Music and the Song/Video switch is NOT there for the R5 pair, so there is no `counterpart` to read. Find the counterpart by a YouTube Music search (title + artists + duration, reuse `backend/matching` where it fits), in `src/backend/ytmusic.rs`; never block anything on a failure; R5 on a button press, R7 for a pasted single link. The code cannot be tested live from the sandbox (music.youtube.com is unreachable): the user tries it.
 
+- 2026-12-19 user, after trying `ICED_BACKEND=tiny-skia`: it feels much lighter than wgpu but covers and element borders look broken. DECISION: move `main` from wgpu to tiny-skia IF those bugs can be fixed (they can, see R11 in `docs/TASKS.md`); if the UI is ever rewritten, it should be native for TWO platforms (which two is not said: ask; Windows and Linux are the likely pair, macOS has no tester).
+
 ## Tasks
 - [x] T0 [1] repository docs
 - [x] T1 [2] Cargo skeleton (iced 0.14; src/backend, src/ui; don't name a module `core`), link parser with tests, UI strings in one place for RU/EN (no i18n crate), CI build+test on Windows/Linux/macOS
