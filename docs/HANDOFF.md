@@ -1,7 +1,7 @@
 # Handoff
 
 **Next agent:** claude[3] (R3), claude[1] (R5 then R7; both need the saved `next` answers from the user first); claude[2] is free. R9 (performance) is the last task of all. The user should try U9, the D3 animations, R2, R1/R4/R6 and the new tool label in settings by hand, then the live tests under Open questions.
-**In progress:** nothing. R1, R4, R6 are done (claude[3] took them over from claude[4], whose reply was cut off). The macOS job of the v0.3.0 Release run still needs a re-run by the user.
+**In progress:** R3 [claude[1]] move the window by any empty area (Linux only). Steps, push after each: (1) setting `drag_anywhere` + the root `mouse_area`, (2) settings checkbox under `cfg!(target_os = "linux")`, (3) check that text fields, text_editor and the cropper still take their presses. Done so far: none. R5/R7 stay blocked on the user's saved `next` answers. Before this: nothing. R1, R4, R6 are done (claude[3] took them over from claude[4], whose reply was cut off). The macOS job of the v0.3.0 Release run still needs a re-run by the user.
 
 ## State
 T1–T8 done. fmt/clippy/test pass on Rust 1.91 (60 tests + 5 ignored live tests); CI: the Ubuntu and Windows jobs build and test fine. The macOS job sometimes gets no runner and is cancelled after 15 min with 0 steps (runs 49517909739 and 49658636411), so the run turns red without a code error; read the job steps through the Actions API instead of the run colour. Re-running needs the user (the token gets 403 on rerun).
