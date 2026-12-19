@@ -1,6 +1,6 @@
 # Handoff
 
-**Next agent:** claude[3] (R3), then claude[1] (R5, needs `next.json` from the user first). The user should try U9, the D3 animations, R2 and R1/R4/R6 by hand, then the live tests under Open questions.
+**Next agent:** claude[3] (R3), claude[1] (R5, needs `next.json` from the user first), claude[2] (R7 step 1, then R8 after the user's choice); R9 (performance) is the last task of all. The user should try U9, the D3 animations, R2 and R1/R4/R6 by hand, then the live tests under Open questions.
 **In progress:** nothing. R1, R4, R6 are done (claude[3] took them over from claude[4], whose reply was cut off). The macOS job of the v0.3.0 Release run still needs a re-run by the user.
 
 ## State
@@ -17,6 +17,7 @@ T1–T8 done. fmt/clippy/test pass on Rust 1.91 (60 tests + 5 ignored live tests
 - UI: `src/ui/{mod,view,jobs,strings,theme}.rs`, `src/settings.rs`. `theme.rs` is the Groove theme (night and day, follows the system through `iced::system`) and every widget style (glass cards, gradient primary button, segmented control). Settings: `Storage::{System, Portable, Custom(path)}`; a custom folder is found through a `location` file in the system config folder; the portable folder is `ytm-downloader-data` (the executable has the other name on Linux/macOS). Format and quality live on each `Item`; the bottom bar and the settings screen set the default and apply to every idle track. Checked under Xvfb with a fake yt-dlp (`scripts/gui-test.sh`): both themes, the 3-way storage choice and a relaunch from a custom folder, album link, editor, two tracks with different formats (Opus and MP3) downloaded and tagged. Not checked: Spotify links in the UI, real network, Windows/macOS. No real window transparency (see-through desktop), only translucent panels: it needs compositor support and hurts readability.
 
 ## Open questions for the user
+- (asked 2026-12-18) R7: the two links and what is wrong in the fields. R8: Deno inside the exe, QuickJS-ng inside, or keep the download. Record the answers under Decisions.
 - (resolved 2026-12-15) CI jobs died in seconds with no runner because the private repo ran out of free Actions minutes; the user made the repo public and CI is green on all three OSes. T6 plan: a `workflow_dispatch` release workflow building `cargo build --release` on the three OSes and uploading the binaries as artifacts.
 - Live test by the user on their machine: `cargo test -- --ignored` (downloads yt-dlp and runs it; also `lyrics::tests::live_fetch`, `genius::tests::live_fetch`, `spotify::tests::live_fetch` and `matching::tests::live_find`: read the printed scores of `live_find` with `-- --ignored --nocapture` and tell the next agent if the best candidate is wrong), then a real YouTube Music link once the UI can download.
 
