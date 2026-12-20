@@ -357,24 +357,91 @@ pub fn find(base: PathBuf, item: u64, source: SpotifyTrack) -> Task<Message> {
 /// The picture of a clip: for a YouTube thumbnail, or none, the biggest size
 /// (`cover::fetch` falls back to smaller ones); any other host is used as given.
 fn frame_url(clip: &TrackInfo) -> String {
+    picture_url(clip, "maxresdefault")
+}
+
+/// A picture of a clip in one of YouTube's sizes (`mqdefault`, `maxresdefault`).
+fn picture_url(clip: &TrackInfo, size: &str) -> String {
     match clip.thumbnail.as_deref() {
         Some(url) if !url.starts_with("https://i.ytimg.com/") => url.to_owned(),
-        _ => format!("https://i.ytimg.com/vi/{}/maxresdefault.jpg", clip.id),
+        _ => format!("https://i.ytimg.com/vi/{}/{size}.jpg", clip.id),
     }
 }
 
-/// Looks for the clip of a song on YouTube Music and loads its frame. `None`
-/// is a normal answer: not every song has a clip.
-pub fn clip(base: PathBuf, item: u64, song: TrackInfo) -> Task<Message> {
+/// One clip to pick the cover from.
+#[derive(Debug, Clone)]
+pub struct ClipChoice {
+    pub title: String,
+    pub duration_secs: Option<f64>,
+    /// Good enough to be called the clip of the song.
+    pub likely: bool,
+    /// Where the big frame is, loaded only when this clip is chosen.
+    pub frame_url: String,
+    /// The small picture of the card, `None` when it could not be loaded.
+    pub picture: Option<(Handle, Size<u32>)>,
+}
+
+/// How many clips the choice shows besides the album art.
+const CLIP_CHOICES: usize = 5;
+/// The small picture of a card, at twice its size.
+const CHOICE_PICTURE: (u32, u32) = (380, 214);
+
+/// Searches YouTube Music for the clips of a song and loads a small picture of
+/// each. An empty list is a normal answer: not every song has a clip.
+pub fn clips(base: PathBuf, item: u64, song: TrackInfo) -> Task<Message> {
     spawn(move |sender| {
         let tools = Tools::new(base);
         let result = ensure_tools(&tools, false, &sender)
-            .and_then(|()| ytmusic::find_clip(&tools, &song, &CancelToken::default()))
-            .and_then(|clip| clip.map(|clip| load_cover(&frame_url(&clip))).transpose());
+            .and_then(|()| ytmusic::find_clips(&tools, &song, &CancelToken::default()))
+            .map(|hits| {
+                let hits: Vec<_> = hits.into_iter().take(CLIP_CHOICES).collect();
+                let pictures: Vec<_> = thread::scope(|scope| {
+                    let loading: Vec<_> = hits
+                        .iter()
+                        .map(|hit| scope.spawn(|| choice_picture(&hit.clip)))
+                        .collect();
+                    loading
+                        .into_iter()
+                        .map(|loading| loading.join().ok().flatten())
+                        .collect()
+                });
+                hits.into_iter()
+                    .zip(pictures)
+                    .map(|(hit, picture)| ClipChoice {
+                        likely: hit.likely(),
+                        frame_url: frame_url(&hit.clip),
+                        title: hit.clip.title,
+                        duration_secs: hit.clip.duration_secs,
+                        picture,
+                    })
+                    .collect()
+            });
         send(
             &sender,
-            Message::ClipFound(item, result.map_err(|e| e.to_string())),
+            Message::ClipsFound(item, result.map_err(|e| e.to_string())),
         );
+    })
+}
+
+fn choice_picture(clip: &TrackInfo) -> Option<(Handle, Size<u32>)> {
+    let bytes = cover::fetch(&picture_url(clip, "mqdefault")).ok()?;
+    let (width, height) = CHOICE_PICTURE;
+    let image = image::load_from_memory(&bytes)
+        .ok()?
+        .thumbnail(width, height)
+        .into_rgba8();
+    let size = Size::new(image.width(), image.height());
+    Some((
+        Handle::from_rgba(image.width(), image.height(), image.into_raw()),
+        size,
+    ))
+}
+
+/// Loads the big frame of the clip the user chose.
+pub fn clip_frame(item: u64, url: String) -> Task<Message> {
+    spawn(move |sender| {
+        let result = load_cover(&url).map(Some).map_err(|e| e.to_string());
+        send(&sender, Message::ClipFound(item, result));
     })
 }
 

@@ -19,8 +19,8 @@ use super::smooth::{self, Pane};
 use super::strings::{self, Lang, Text};
 use super::theme;
 use super::{
-    Clip, CropDialog, Draft, Field, Item, LyricsStatus, Message, Place, RedownloadDialog, Spotify,
-    State, Status,
+    Clip, ClipDialog, CropDialog, Draft, Field, Item, LyricsStatus, Message, Place,
+    RedownloadDialog, Spotify, State, Status,
 };
 
 const FORMATS: [Format; 5] = [
@@ -43,6 +43,8 @@ const COVER: u32 = 220;
 // The crop window: the picture box and the square of the result beside it.
 const CROP_PICTURE: Size = Size::new(440.0, 300.0);
 const CROP_RESULT: u32 = 140;
+// The picture of a card of the clip window.
+const CLIP_CARD: Size = Size::new(190.0, 107.0);
 // The dark border around the picture.
 const MATTE: f32 = 8.0;
 
@@ -310,6 +312,14 @@ pub(super) fn view(state: &State) -> Element<'_, Message> {
         Some(window) => stack![page, opaque(center(opaque(window)).style(theme::scrim))].into(),
         None => page,
     };
+    let page: Element<'_, Message> = match state
+        .clip_dialog
+        .as_ref()
+        .and_then(|dialog| clip_window(state, dialog))
+    {
+        Some(window) => stack![page, opaque(center(opaque(window)).style(theme::scrim))].into(),
+        None => page,
+    };
     let page: Element<'_, Message> = match state.redownload.as_ref() {
         Some(dialog) => stack![
             page,
@@ -363,6 +373,104 @@ fn redownload_window<'a>(state: &'a State, dialog: &'a RedownloadDialog) -> Elem
     .spacing(12)
     .width(380);
     container(content).padding(16).style(theme::dialog).into()
+}
+
+/// A title cut to fit a card.
+fn short(title: &str) -> String {
+    const MAX: usize = 26;
+    if title.chars().count() <= MAX {
+        title.to_owned()
+    } else {
+        title.chars().take(MAX - 1).chain(['…']).collect()
+    }
+}
+
+/// The window over the app that offers the clips of a song; `None` when its
+/// track is gone.
+fn clip_window<'a>(state: &'a State, dialog: &'a ClipDialog) -> Option<Element<'a, Message>> {
+    let cover = state
+        .items
+        .iter()
+        .find(|item| item.id == dialog.item)?
+        .cover
+        .as_ref()?;
+    let t = |key| strings::text(state.lang(), key);
+    let card = |index: usize, picture: Element<'a, Message>, title: String, detail: String| {
+        button(
+            column![
+                picture,
+                text(title).size(13),
+                text(detail).size(12).style(theme::muted)
+            ]
+            .spacing(4)
+            .width(CLIP_CARD.width),
+        )
+        .padding(6)
+        .style(theme::choice(dialog.picked == index))
+        .on_press(Message::ClipPick(index))
+        .into()
+    };
+    let album = container(cover_picture(
+        cover,
+        Crop::None,
+        CLIP_CARD.height as u32,
+        6.0,
+    ))
+    .center_x(CLIP_CARD.width)
+    .center_y(CLIP_CARD.height)
+    .style(theme::matte);
+    let mut cards: Vec<Element<'a, Message>> = vec![card(
+        0,
+        album.into(),
+        t(Text::PictureAlbum).to_owned(),
+        t(Text::ClipCurrent).to_owned(),
+    )];
+    for (index, choice) in dialog.choices.iter().enumerate() {
+        let picture: Element<'a, Message> = match &choice.picture {
+            Some((handle, _)) => image(handle.clone())
+                .width(CLIP_CARD.width)
+                .height(CLIP_CARD.height)
+                .border_radius(6.0)
+                .into(),
+            None => container(space())
+                .width(CLIP_CARD.width)
+                .height(CLIP_CARD.height)
+                .style(theme::matte)
+                .into(),
+        };
+        let picture = if index == 0 && choice.likely {
+            let tag = container(text(t(Text::ClipBest)).size(11))
+                .padding([2, 8])
+                .style(theme::badge);
+            stack![picture, container(tag).padding(6)].into()
+        } else {
+            picture
+        };
+        let length = choice
+            .duration_secs
+            .map(|secs| format!("{}:{:02}", secs as u64 / 60, secs as u64 % 60))
+            .unwrap_or_default();
+        cards.push(card(index + 1, picture, short(&choice.title), length));
+    }
+    let mut rows = column![].spacing(10);
+    let mut cards = cards.into_iter();
+    loop {
+        let line: Vec<_> = cards.by_ref().take(3).collect();
+        if line.is_empty() {
+            break;
+        }
+        rows = rows.push(row(line).spacing(10));
+    }
+    let buttons = row![
+        space().width(Fill),
+        pill(t(Text::Cancel), theme::glass).on_press(Message::ClipCancel),
+        pill(t(Text::Done), theme::primary).on_press(Message::ClipDone),
+    ]
+    .spacing(8);
+    let content = column![text(t(Text::ClipChoose)).size(15), rows, buttons]
+        .spacing(14)
+        .width(3.0 * (CLIP_CARD.width + 12.0) + 20.0);
+    Some(container(content).padding(16).style(theme::dialog).into())
 }
 
 /// The crop window over the app; `None` when its track is gone.

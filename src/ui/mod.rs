@@ -45,6 +45,7 @@ pub struct State {
     /// The settings screen is open while this is set.
     draft: Option<Draft>,
     crop_dialog: Option<CropDialog>,
+    clip_dialog: Option<ClipDialog>,
     redownload: Option<RedownloadDialog>,
     link: String,
     notice: Option<String>,
@@ -80,6 +81,14 @@ impl Place {
             Place::Custom => 2.0,
         }
     }
+}
+
+/// The window that offers the clips of a song to take the cover from.
+struct ClipDialog {
+    item: u64,
+    choices: Vec<jobs::ClipChoice>,
+    /// 0 is the album art that is there now, then the clips in order.
+    picked: usize,
 }
 
 /// The crop window while it is open. The item keeps its frame until Done.
@@ -293,6 +302,10 @@ pub enum Message {
     ApplyCover,
     CoverLoaded(u64, Result<CoverData, String>),
     FindClip,
+    ClipsFound(u64, Result<Vec<jobs::ClipChoice>, String>),
+    ClipPick(usize),
+    ClipCancel,
+    ClipDone,
     ClipFound(u64, Result<Option<CoverData>, String>),
     ShowClip(bool),
     LyricsAction(text_editor::Action),
@@ -601,6 +614,7 @@ impl State {
             configured,
             draft,
             crop_dialog: None,
+            clip_dialog: None,
             redownload: None,
             link: String::new(),
             notice: None,
@@ -1226,7 +1240,46 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
             {
                 item.clip = Clip::Searching;
                 item.cover_error = None;
-                return jobs::clip(base, item.id, item.track.clone());
+                return jobs::clips(base, item.id, item.track.clone());
+            }
+        }
+        Message::ClipsFound(id, result) => {
+            if let Some(item) = state.item(id) {
+                match result {
+                    Ok(choices) if !choices.is_empty() => {
+                        item.clip = Clip::Idle;
+                        let picked = usize::from(choices[0].likely);
+                        state.clip_dialog = Some(ClipDialog {
+                            item: id,
+                            choices,
+                            picked,
+                        });
+                    }
+                    Ok(_) => item.clip = Clip::Missing,
+                    Err(e) => {
+                        item.clip = Clip::Missing;
+                        item.cover_error = Some(e);
+                    }
+                }
+            }
+        }
+        Message::ClipPick(index) => {
+            if let Some(dialog) = &mut state.clip_dialog
+                && index <= dialog.choices.len()
+            {
+                dialog.picked = index;
+            }
+        }
+        Message::ClipCancel => state.clip_dialog = None,
+        Message::ClipDone => {
+            if let Some(dialog) = state.clip_dialog.take()
+                && dialog.picked > 0
+                && let Some(item) = state.item(dialog.item)
+                && !item.busy()
+            {
+                item.clip = Clip::Searching;
+                let url = dialog.choices[dialog.picked - 1].frame_url.clone();
+                return jobs::clip_frame(dialog.item, url);
             }
         }
         Message::ClipFound(id, result) => {

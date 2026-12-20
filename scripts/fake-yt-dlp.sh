@@ -8,9 +8,13 @@ esac
 last="${@: -1}"
 if [[ "$args" == *"-J"* ]]; then
   if [[ "$last" == *"music.youtube.com/search"* ]]; then
-    # the "Videos" section finds the clip of aaa111, the "Songs" section finds the song
-    [[ "$last" == *"#videos" ]] && hit=clipclip001 || hit=aaa111
-    echo "{\"_type\":\"playlist\",\"title\":\"search\",\"entries\":[{\"id\":\"$hit\",\"title\":\"hit\",\"url\":\"https://music.youtube.com/watch?v=$hit\"}]}"
+    # the "Videos" section finds three clips of aaa111, the "Songs" section finds the song
+    [[ "$last" == *"#videos" ]] && ids="clipclip001 clipclip002 clipclip003" || ids=aaa111
+    entries=""
+    for hit in $ids; do
+      entries="$entries${entries:+,}{\"id\":\"$hit\",\"title\":\"hit\",\"url\":\"https://music.youtube.com/watch?v=$hit\"}"
+    done
+    echo "{\"_type\":\"playlist\",\"title\":\"search\",\"entries\":[$entries]}"
   elif [[ "$last" == *"list="* && -n "$FAKE_TRACKS" ]]; then
     # long album for scripts/perf.sh: FAKE_TRACKS=300
     echo '{"_type":"playlist","title":"Album - Test Album","entries":['
@@ -27,9 +31,14 @@ if [[ "$args" == *"-J"* ]]; then
 J
   else
     id="${last##*v=}"; id="${id%%&*}"
-    if [ "$id" = clipclip001 ]; then
+    if [[ "$id" == clipclip00* ]]; then
       # a clip is a plain video: no artists, no album, its own picture
-      echo "{\"id\":\"$id\",\"title\":\"Artist One - First Song (official clip)\",\"webpage_url\":\"https://music.youtube.com/watch?v=$id\",\"duration\":3.0,\"thumbnail\":\"http://127.0.0.1:8765/b.jpg\"}"
+      case "$id" in
+        clipclip001) ct="Artist One - First Song (official clip)"; cd=3.0;;
+        clipclip002) ct="First Song (live 2024)"; cd=5.0;;
+        *) ct="Some other video about songs"; cd=60.0;;
+      esac
+      echo "{\"id\":\"$id\",\"title\":\"$ct\",\"webpage_url\":\"https://music.youtube.com/watch?v=$id\",\"duration\":$cd,\"thumbnail\":\"http://127.0.0.1:8765/b.jpg\"}"
       exit 0
     fi
     case "$id" in

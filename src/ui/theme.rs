@@ -413,6 +413,38 @@ pub fn row_item(selected: bool, hover: f32) -> impl Fn(&Theme, button::Status) -
 
 /// One choice of the segmented control; the active one is the thumb: tinted
 /// with the accent and outlined by a thin accent line.
+/// A card of a choice: the chosen one has a tinted ground and a frame.
+pub fn choice(selected: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
+    move |theme, status| {
+        let t = tone(theme);
+        let (fill, border) = if selected {
+            (t.accent.scale_alpha(0.22), rounded(t.accent, 2.0, RADIUS))
+        } else {
+            let fill = match status {
+                button::Status::Hovered | button::Status::Pressed => t.glass_strong,
+                _ => Color::TRANSPARENT,
+            };
+            (fill, rounded(Color::TRANSPARENT, 2.0, RADIUS))
+        };
+        button::Style {
+            background: Some(Background::Color(fill)),
+            text_color: t.text,
+            border,
+            ..button_base(RADIUS)
+        }
+    }
+}
+
+/// A small solid tag on a picture.
+pub fn badge(theme: &Theme) -> container::Style {
+    container::Style {
+        background: Some(Background::Color(tone(theme).accent)),
+        text_color: Some(Color::WHITE),
+        border: rounded(Color::TRANSPARENT, 0.0, 9.0),
+        ..container::Style::default()
+    }
+}
+
 pub fn segment(active: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
     move |theme, status| {
         let t = tone(theme);

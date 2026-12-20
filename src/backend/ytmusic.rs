@@ -19,19 +19,43 @@ const NEAR_SECS: f64 = 3.0;
 const FAR_SECS: f64 = 20.0;
 const MIN_SCORE: f64 = 0.7;
 
-/// The clip of a song: the best hit of the "videos" search, if it is one.
-pub fn find_clip(
-    tools: &Tools,
-    song: &TrackInfo,
-    cancel: &CancelToken,
-) -> Result<Option<TrackInfo>> {
+/// A hit of the "videos" search that may be the clip of a song.
+#[derive(Debug, Clone)]
+pub struct ClipHit {
+    pub clip: TrackInfo,
+    score: f64,
+}
+
+impl ClipHit {
+    /// Good enough to be called the clip of the song.
+    pub fn likely(&self) -> bool {
+        self.score >= MIN_SCORE
+    }
+}
+
+/// The hits of the "videos" search for a song, the likeliest first. Weak hits
+/// stay in the list: the user may still prefer one of them.
+pub fn find_clips(tools: &Tools, song: &TrackInfo, cancel: &CancelToken) -> Result<Vec<ClipHit>> {
     let mut query = song.title.clone();
     for artist in &song.artists {
         query.push(' ');
         query.push_str(artist);
     }
     let hits = search_tracks(tools, &section_url(&query, "videos"), cancel)?;
-    Ok(best(hits, &song.id, |hit| pair_score(song, hit)))
+    Ok(rank(song, hits))
+}
+
+fn rank(song: &TrackInfo, hits: Vec<TrackInfo>) -> Vec<ClipHit> {
+    let mut ranked: Vec<ClipHit> = hits
+        .into_iter()
+        .filter(|hit| hit.id != song.id)
+        .map(|clip| ClipHit {
+            score: pair_score(song, &clip),
+            clip,
+        })
+        .collect();
+    ranked.sort_by(|a, b| b.score.total_cmp(&a.score));
+    ranked
 }
 
 /// The song of a clip: the best hit of the "songs" search, if it is one.
@@ -129,6 +153,20 @@ mod tests {
 
     fn clip(title: &str, duration: Option<f64>) -> TrackInfo {
         track("clip", title, &[], duration)
+    }
+
+    #[test]
+    fn hits_are_ranked_and_the_weak_ones_marked() {
+        let hits = vec![
+            track("far", "Другая песня", &[], Some(300.0)),
+            track("near", "MellSher - Татухи", &[], Some(161.0)),
+            track("song", "Татухи", &[], Some(160.0)),
+        ];
+        let ranked = rank(&song(), hits);
+        let ids: Vec<_> = ranked.iter().map(|hit| hit.clip.id.as_str()).collect();
+        assert_eq!(ids, ["near", "far"]);
+        assert!(ranked[0].likely());
+        assert!(!ranked[1].likely());
     }
 
     #[test]
