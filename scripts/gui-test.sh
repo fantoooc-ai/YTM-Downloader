@@ -11,6 +11,8 @@ D=$HOME/.local/share/ytm-downloader
 rm -rf "$HOME/.config" "$HOME/Music"; mkdir -p "$D/yt-dlp" "$D/deno" /tmp/covers
 # PRESET=1 skips the first-run screen (default settings in the system folders)
 [ -n "$PRESET" ] && mkdir -p "$HOME/.config/ytm-downloader" && echo '{}' > "$HOME/.config/ytm-downloader/settings.json"
+# SETTINGS='{"smooth_scroll":false}' puts other settings into the file (needs PRESET=1)
+[ -n "$PRESET" ] && [ -n "$SETTINGS" ] && echo "$SETTINGS" > "$HOME/.config/ytm-downloader/settings.json"
 cp "$ROOT/scripts/fake-yt-dlp.sh" "$D/yt-dlp/yt-dlp"; printf '#!/bin/bash\necho deno 2.0.0\n' > "$D/deno/deno"
 chmod +x "$D/yt-dlp/yt-dlp" "$D/deno/deno"
 ffmpeg -loglevel error -y -f lavfi -i "color=c=0x2a6fdb:s=480x270,drawbox=x=100:y=60:w=280:h=150:color=0xffd23f:t=fill" -frames:v 1 /tmp/covers/a.jpg
