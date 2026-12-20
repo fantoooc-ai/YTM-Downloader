@@ -18,6 +18,7 @@ use super::jobs::{CoverData, Provider, Stage};
 use super::smooth::{self, Pane};
 use super::strings::{self, Lang, Text};
 use super::theme;
+use super::visible;
 use super::{
     Clip, ClipDialog, CropDialog, Draft, Field, Item, LyricsStatus, Message, Place,
     RedownloadDialog, Spotify, State, Status,
@@ -776,6 +777,24 @@ fn cover_image(item: &Item, size: u32, radius: f32) -> Element<'_, Message> {
     }
 }
 
+/// The rows near the visible part, and a spacer for each run of the others.
+fn list_rows(state: &State) -> Vec<Element<'_, Message>> {
+    let now = state.frame.unwrap_or_else(Instant::now);
+    let offset = state.glides[Pane::List as usize].offset();
+    // A row that animates is not `ROW` high, so it is built wherever it is.
+    let animating = |index: usize| {
+        let item = &state.items[index];
+        item.leaving() || item.appear.is_animating(now)
+    };
+    visible::plan(state.items.len(), offset, animating)
+        .into_iter()
+        .map(|slot| match slot {
+            visible::Slot::Row(index) => list_row(state, &state.items[index]),
+            visible::Slot::Skip(rows) => space().height(visible::skipped_height(rows)).into(),
+        })
+        .collect()
+}
+
 fn list_row<'a>(state: &'a State, item: &'a Item) -> Element<'a, Message> {
     let lang = state.lang();
     let id = item.id;
@@ -845,6 +864,7 @@ fn list_row<'a>(state: &'a State, item: &'a Item) -> Element<'a, Message> {
             .padding(6)
             .style(theme::row_item(selected, hover))
             .width(Fill)
+            .height(visible::ROW)
             .on_press_maybe(live.then_some(Message::Select(id)))
         )
         .on_enter(Message::Hover(id, true))
@@ -898,7 +918,7 @@ fn list(state: &State) -> Element<'_, Message> {
             glide(
                 state,
                 Pane::List,
-                scrollable(column(state.items.iter().map(|item| list_row(state, item))).spacing(6))
+                scrollable(column(list_rows(state)).spacing(visible::GAP))
                     // The bar takes room of its own instead of lying on the x buttons.
                     .spacing(4)
                     .style(theme::scroll)

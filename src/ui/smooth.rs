@@ -45,6 +45,11 @@ impl Glide {
         self.target = (self.target + delta).clamp(0.0, max.max(0.0));
     }
 
+    /// Where the content is now, in pixels from the top.
+    pub fn offset(&self) -> f32 {
+        self.pos
+    }
+
     /// The scrollable moved by itself (scrollbar drag): follow it.
     pub fn sync(&mut self, offset: f32) {
         if !self.moving() {

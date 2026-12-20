@@ -8,6 +8,7 @@ pub mod strings;
 mod theme;
 mod trace;
 mod view;
+mod visible;
 
 use std::path::PathBuf;
 use std::sync::Arc;
