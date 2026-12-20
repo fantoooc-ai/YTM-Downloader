@@ -6,6 +6,7 @@ mod shape;
 mod smooth;
 pub mod strings;
 mod theme;
+mod trace;
 mod view;
 
 use std::path::PathBuf;
@@ -366,13 +367,13 @@ pub fn run() -> iced::Result {
             .next()
             .is_some_and(|b| b.trim() == "tiny-skia")
     }));
-    iced::application(State::new, update, view::view)
+    iced::application(State::new, timed_update, timed_view)
         .title(|state: &State| strings::text(state.lang(), Text::AppTitle).to_owned())
         .theme(|state: &State| Some(theme::app(state.mode)))
         .subscription(|state: &State| {
             Subscription::batch([
                 system::theme_changes().map(Message::SystemMode),
-                if state.gliding() {
+                if state.gliding() || trace::on() {
                     window::frames().map(Message::Frame)
                 } else {
                     Subscription::none()
@@ -785,6 +786,14 @@ fn start_download(state: &mut State, again: bool) -> Task<Message> {
 }
 
 /// Starts the fade of a notice that just changed, then does the real work.
+fn timed_view(state: &State) -> iced::Element<'_, Message> {
+    trace::view(|| view::view(state))
+}
+
+fn timed_update(state: &mut State, message: Message) -> Task<Message> {
+    trace::update(|| update(state, message))
+}
+
 fn update(state: &mut State, message: Message) -> Task<Message> {
     let before = state.notice.clone();
     let tracks = state.items.len();
@@ -984,6 +993,7 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
         Message::Wheel(pane, dy, max) => state.glides[pane as usize].wheel(dy, max),
         Message::Scrolled(pane, offset) => state.glides[pane as usize].sync(offset),
         Message::Frame(now) => {
+            trace::frame(now);
             let dt = state.frame.map_or(0.016, |last| {
                 now.duration_since(last).as_secs_f32().min(0.05)
             });
