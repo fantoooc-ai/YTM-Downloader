@@ -745,11 +745,23 @@ fn cover_picture(cover: &CoverData, crop: Crop, size: u32, radius: f32) -> Eleme
     // Sized to the part itself: in a wider widget the cut off rest of the
     // picture would show.
     let scale = size as f32 / part.width.max(part.height) as f32;
-    let shown = image(handle.clone())
-        .crop(part)
-        .width(part.width as f32 * scale)
-        .height(part.height as f32 * scale)
-        .border_radius(radius);
+    let (width, height) = (part.width as f32 * scale, part.height as f32 * scale);
+    // The CPU renderer ignores `crop` and `border_radius`, so the part is cut
+    // and rounded in advance: at twice the shown size (a 2x screen stays
+    // sharp), but never above the pixels the part has.
+    let baked = (scale * 2.0).min(1.0);
+    let out = Size::new(
+        ((part.width as f32 * baked).round() as u32).max(1),
+        ((part.height as f32 * baked).round() as u32).max(1),
+    );
+    let shown = match cover.shaped(handle, part, out, radius * baked / scale) {
+        Some(picture) => image(picture).width(width).height(height),
+        None => image(handle.clone())
+            .crop(part)
+            .width(width)
+            .height(height)
+            .border_radius(radius),
+    };
     container(shown).center_x(size).center_y(size).into()
 }
 

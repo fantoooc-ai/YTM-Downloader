@@ -8,8 +8,9 @@ use std::time::Duration;
 
 use iced::futures::channel::mpsc::{self, UnboundedSender};
 use iced::widget::image::Handle;
-use iced::{Size, Task};
+use iced::{Rectangle, Size, Task};
 
+use super::shape;
 use crate::backend::cover::Crop;
 use crate::backend::error::{Error, Result};
 use crate::backend::link::{Kind, Link, Source};
@@ -46,9 +47,37 @@ pub struct CoverData {
     /// The sharp preview of the editor, made by `sharpen` for the selected
     /// track only: 300 of them took 140 MB.
     pub sharp: Option<(Handle, Size<u32>)>,
+    /// Pictures cut and rounded in advance, see `shape`; a few are kept, the
+    /// oldest goes first. Shared by the clones of this cover.
+    shapes: Arc<Mutex<Vec<(shape::Key, Handle)>>>,
 }
 
+/// How many baked pictures one cover keeps (list, editor, crop window).
+const SHAPES_KEPT: usize = 6;
+
 impl CoverData {
+    /// The `part` of `source` cut, scaled to `out` and rounded, made once and
+    /// kept (`view` runs every frame). `None` when it cannot be baked.
+    pub fn shaped(
+        &self,
+        source: &Handle,
+        part: Rectangle<u32>,
+        out: Size<u32>,
+        radius: f32,
+    ) -> Option<Handle> {
+        let key = shape::Key::new(source, part, out, radius);
+        let mut shapes = self.shapes.lock().ok()?;
+        if let Some((_, handle)) = shapes.iter().find(|(kept, _)| *kept == key) {
+            return Some(handle.clone());
+        }
+        let handle = shape::bake(source, part, out, radius)?;
+        if shapes.len() >= SHAPES_KEPT {
+            shapes.remove(0);
+        }
+        shapes.push((key, handle.clone()));
+        Some(handle)
+    }
+
     /// The sharpest picture there is, with its size.
     pub fn shown(&self) -> (&Handle, Size<u32>) {
         match &self.sharp {
@@ -273,6 +302,7 @@ fn load_cover(source: &str) -> Result<CoverData> {
         thumb: Handle::from_rgba(thumb.width(), thumb.height(), thumb.into_raw()),
         thumb_size,
         sharp: None,
+        shapes: Arc::default(),
     })
 }
 

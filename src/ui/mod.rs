@@ -2,6 +2,7 @@ mod collapse;
 mod crop;
 mod icons;
 mod jobs;
+mod shape;
 mod smooth;
 pub mod strings;
 mod theme;
