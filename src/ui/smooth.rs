@@ -20,15 +20,17 @@ const ARRIVED: f32 = 0.5;
 pub enum Pane {
     List,
     Editor,
+    Settings,
 }
 
 impl Pane {
-    pub const ALL: [Pane; 2] = [Pane::List, Pane::Editor];
+    pub const ALL: [Pane; 3] = [Pane::List, Pane::Editor, Pane::Settings];
 
     pub fn id(self) -> &'static str {
         match self {
             Pane::List => "list-scroll",
             Pane::Editor => "editor-scroll",
+            Pane::Settings => "settings-scroll",
         }
     }
 }

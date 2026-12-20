@@ -1470,11 +1470,13 @@ fn settings_screen<'a>(state: &'a State, draft: &'a Draft) -> Element<'a, Messag
     .spacing(18);
     // The card keeps its corners at any window size; only its content scrolls.
     container(
-        card(
+        card(glide(
+            state,
+            Pane::Settings,
             scrollable(container(form).padding(28))
                 .style(theme::scroll)
                 .width(Fill),
-        )
+        ))
         .padding(0)
         .width(Fill)
         .max_width(760),

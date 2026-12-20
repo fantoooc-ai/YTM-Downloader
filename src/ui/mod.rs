@@ -64,7 +64,7 @@ pub struct State {
     resolving: u32,
     downloading: Option<CancelToken>,
     updating: bool,
-    glides: [smooth::Glide; 2],
+    glides: [smooth::Glide; 3],
     /// Time of the last animation frame, while something glides.
     frame: Option<Instant>,
 }
