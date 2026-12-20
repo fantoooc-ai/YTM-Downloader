@@ -360,6 +360,12 @@ pub fn run() -> iced::Result {
         // so nothing reads the environment at the same time.
         unsafe { std::env::set_var("ICED_BACKEND", render.backends()) };
     }
+    // The first backend in the list is the one that is tried first.
+    theme::flat_menu(std::env::var("ICED_BACKEND").is_ok_and(|list| {
+        list.split(',')
+            .next()
+            .is_some_and(|b| b.trim() == "tiny-skia")
+    }));
     iced::application(State::new, update, view::view)
         .title(|state: &State| strings::text(state.lang(), Text::AppTitle).to_owned())
         .theme(|state: &State| Some(theme::app(state.mode)))

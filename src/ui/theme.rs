@@ -8,6 +8,8 @@ use iced::widget::{
     button, checkbox, container, pick_list, progress_bar, scrollable, svg, text, text_editor,
     text_input,
 };
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use iced::{Background, Border, Color, Shadow, Theme, Vector};
 
 const NIGHT: Palette = Palette {
@@ -541,6 +543,14 @@ pub fn pick(theme: &Theme, status: pick_list::Status) -> pick_list::Style {
     }
 }
 
+/// The CPU renderer of iced (`tiny-skia`) paints the shadow of a dropdown menu
+/// over the menu itself and over what is under it, so there the menu has none.
+static FLAT_MENU: AtomicBool = AtomicBool::new(false);
+
+pub fn flat_menu(flat: bool) {
+    FLAT_MENU.store(flat, Ordering::Relaxed);
+}
+
 pub fn menu(theme: &Theme) -> menu::Style {
     let t = tone(theme);
     menu::Style {
@@ -549,10 +559,14 @@ pub fn menu(theme: &Theme) -> menu::Style {
         text_color: t.text,
         selected_text_color: Color::WHITE,
         selected_background: accent(&t, 0.0, 1.0),
-        shadow: Shadow {
-            color: black(0.35),
-            offset: Vector::new(0.0, 6.0),
-            blur_radius: 18.0,
+        shadow: if FLAT_MENU.load(Ordering::Relaxed) {
+            Shadow::default()
+        } else {
+            Shadow {
+                color: black(0.35),
+                offset: Vector::new(0.0, 6.0),
+                blur_radius: 18.0,
+            }
         },
     }
 }
@@ -609,5 +623,18 @@ pub fn bar(theme: &Theme) -> progress_bar::Style {
         background: Background::Color(t.glass_strong),
         bar: accent(&t, 0.0, 1.0),
         border: rounded(Color::TRANSPARENT, 0.0, 3.0),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_menu_has_no_shadow_only_on_the_cpu_renderer() {
+        flat_menu(true);
+        assert_eq!(menu(&Theme::Dark).shadow, Shadow::default());
+        flat_menu(false);
+        assert!(menu(&Theme::Dark).shadow.color.a > 0.0);
     }
 }
