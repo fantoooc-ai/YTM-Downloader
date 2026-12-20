@@ -76,7 +76,7 @@ impl<Message> Widget<Message, iced::Theme, iced::Renderer> for Collapse<'_, Mess
         else {
             return;
         };
-        renderer.with_layer(bounds, |renderer| {
+        renderer.with_layer(clipped, |renderer| {
             self.content
                 .as_widget()
                 .draw(tree, renderer, theme, style, content, cursor, &clipped);
