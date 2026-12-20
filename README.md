@@ -1,109 +1,59 @@
 # YTM-Downloader
 
-[Русский](README.md) · [English](README.en.md)
+English | [Русский](README.ru.md)
 
-Настольная программа для скачивания музыки по ссылке с YouTube Music, YouTube и Spotify. Аккаунт не нужен: вставляете ссылку, при желании правите теги и обложку и нажимаете «Скачать выбранные».
+A desktop app that downloads music from YouTube Music, YouTube and Spotify links. No account needed.
 
-![Главное окно: список треков слева, редактор справа](docs/img/ru-main.png)
+![Main window](docs/img/en-main.png)
 
-## Что умеет
+Paste a link, fix the tags and the cover if you want, press Download. Albums and playlists work too, and every track can have its own format and quality.
 
-- Принимает ссылку на трек, альбом или плейлист.
-- Показывает список треков слева и редактор справа. До скачивания можно поправить название, авторов, альбом, год, номер трека и жанр.
-- Обложка: заменить своей картинкой (файл или ссылка), обрезать (квадрат, оригинал или свободная рамка), выбрать кадр из клипа песни.
-- Текст песни: поиск в LRCLIB и Genius, можно вставить свой и поправить вручную.
-- Формат и качество выбираются для каждого трека отдельно или сразу для всех.
-- Записывает теги и обложку в файл, называет его «Автор - Название» и не затирает существующие файлы (добавляет « (2)»).
-- Тёмная и светлая тема (как в системе), интерфейс на русском и английском.
+## Features
 
-## Скачать
+- Tracks, albums and playlists from YouTube Music, YouTube and Spotify links
+- Edit title, artists, album, year, track number and genre before downloading
+- Cover: your own image, free cropping, or a frame from the song's music video
+- Lyrics from LRCLIB and Genius, or paste your own
+- Opus, M4A, MP3, FLAC or WAV, per track or for all tracks at once
+- Tags and cover are written into the file
+- Light and dark theme (follows the system), English and Russian interface
 
-Готовые файлы лежат на странице [Releases](https://github.com/fantoooc-ai/YTM-Downloader/releases). Версии с пометкой Pre-release предварительные. У программы нет цифровой подписи, поэтому система предупредит о неизвестном издателе.
+A Spotify link gives the tags only. The audio is found on YouTube Music by title and artist. Nothing is taken from Spotify itself and no DRM is bypassed.
 
-| Система | Файл | Как запустить |
-|---|---|---|
-| Windows | `YTM-Downloader-windows-x64.exe` | Запустить как есть. Если SmartScreen предупреждает: «Подробнее», «Выполнить в любом случае». |
-| Linux | `YTM-Downloader-linux-x64.tar.gz` | Распаковать (`tar xzf`) и запустить `./ytm-downloader`. Нужна glibc 2.39 или новее (например, Ubuntu 24.04, Fedora 40, Debian 13). |
-| macOS (Apple Silicon) | `YTM-Downloader-macos-arm64.tar.gz` | Распаковать, снять блокировку `xattr -d com.apple.quarantine ytm-downloader`, запустить `./ytm-downloader`. На настоящем Mac не проверялось. |
+## Download
 
-## Первый запуск
+Builds are on the [Releases](https://github.com/fantoooc-ai/YTM-Downloader/releases) page. They are not code-signed.
 
-1. Программа спросит, где хранить настройки и инструменты: в системных папках, рядом с программой (портативный режим) или в своей папке.
-2. Для работы нужны три инструмента: yt-dlp (получает звук и сведения о треке), ffmpeg (переводит звук в выбранный формат, записывает теги и обложку) и Deno (выполняет скрипты, которые YouTube требует перед выдачей звука). Каждый скачивается один раз, при первом использовании, в папку данных программы. ffmpeg и Deno берутся из системы, если они там уже есть. На macOS ffmpeg нужно поставить самому: `brew install ffmpeg`.
+- **Windows:** `YTM-Downloader-windows-x64.exe`. If SmartScreen complains, choose More info, then Run anyway.
+- **Linux:** `YTM-Downloader-linux-x64.tar.gz`. Unpack and run `./ytm-downloader`. Needs glibc 2.39 or newer.
+- **macOS (Apple Silicon):** `YTM-Downloader-macos-arm64.tar.gz`. Unpack, run `xattr -d com.apple.quarantine ytm-downloader`, then `./ytm-downloader`. Install ffmpeg yourself (`brew install ffmpeg`).
 
-## Как пользоваться
+On the first start the app asks where to keep its settings: system folders, next to the program, or a folder you choose. It downloads what it needs: yt-dlp, Deno and ffmpeg (the last two are taken from the system if they are already installed).
 
-1. Вставьте ссылку в поле сверху и нажмите «Добавить». Альбом или плейлист добавит все его треки.
-2. Выберите трек в списке: справа откроется редактор. Поправьте теги.
-3. Обложка:
-   - «Кадр клипа» ищет в YouTube Music клипы этой песни и открывает окно с вариантами: вы сами выбираете кадр, лучшее совпадение помечено, текущую обложку тоже можно оставить;
-   - «Кадрировать…» открывает окно с рамкой: «Квадрат», «Оригинал» или «Свободно», справа сразу виден результат;
-   - в поле «Путь к картинке или ссылка» можно указать свой файл или адрес картинки и нажать «Применить».
-4. Текст песни: кнопки «LRCLIB» и «Genius» ищут текст, а в поле его можно вставить и править самому.
-5. Формат и качество выбираются в редакторе для этого трека, а панелью «Для всех треков» внизу — сразу для всех. Лучший выбор по умолчанию — Opus.
-6. Нажмите «Скачать выбранные». Файлы появятся в папке загрузки из настроек.
+## Formats
 
-![Окно кадрирования обложки](docs/img/ru-crop.png)
+Opus is the best choice: it keeps YouTube's original audio (about 130-160 kbit/s) without re-encoding. M4A is the original 128 kbit/s stream too, for Apple devices and old players. MP3, FLAC and WAV are re-encoded, so they cannot sound better than the source. FLAC and WAV only make bigger files.
 
-## Форматы
+## Notes
 
-| Формат | Что это |
-|---|---|
-| **Opus (лучший)** | Исходный звук YouTube без перекодирования, около 130–160 кбит/с. Хороший выбор почти всегда. |
-| M4A (AAC) | Исходный звук YouTube, 128 кбит/с, без перекодирования. Подходит технике Apple и старым плеерам. |
-| MP3 | Перекодирование (320, 192 или 128 кбит/с). Лучше исходных 130–160 кбит/с звук не станет, нужен только если устройство не читает остальное. |
-| FLAC, WAV | Перекодирование из сжатого звука: файл больше, качество то же. |
+- Mostly tested on Linux. The Windows and macOS builds are compiled and tested automatically, but the program has never been run on a real Mac.
+- It all depends on yt-dlp and on how YouTube works. If downloads stop working, press "Check for updates" (it updates yt-dlp).
+- Matching a clip to its song, a song to its clip, and a Spotify track to YouTube Music is done by search. It can pick the wrong one or find nothing.
+- Genius lyrics are read from its web pages and may stop working.
+- Download only what you have the right to download.
 
-## Какие ссылки понимает
+## Building
 
-- YouTube Music, YouTube и `youtu.be`: трек, альбом, плейлист. Ссылка на трек с параметром `list=` считается ссылкой на один трек.
-- Spotify (`open.spotify.com` или `spotify:`): трек, альбом, плейлист. Теги берутся из Spotify, а звук берётся с YouTube Music: программа ищет там тот же трек по названию и авторам. Из самого Spotify звук не скачивается: он защищён DRM, и программа её не обходит.
-- Ссылка на клип без данных о песне: программа ищет эту песню в YouTube Music и подставляет теги от неё. Звук при этом берётся из клипа.
+Install Rust ([rustup.rs](https://rustup.rs)) and run `cargo run --release`. Tested with Rust 1.91.
 
-## Настройки
+## Credits
 
-Кнопка с шестерёнкой вверху справа:
+Built with [iced](https://github.com/iced-rs/iced) and [lofty](https://github.com/Serial-ATA/lofty-rs). Downloads and uses [yt-dlp](https://github.com/yt-dlp/yt-dlp), [FFmpeg](https://ffmpeg.org) and [Deno](https://deno.com). Lyrics from [LRCLIB](https://lrclib.net) and [Genius](https://genius.com).
 
-- где хранить настройки и инструменты, папка загрузки;
-- формат и качество по умолчанию, язык интерфейса;
-- что делать с треками, уже скачанными в этом сеансе: спрашивать, скачать ещё раз или пропустить;
-- отрисовка: «Видеокарта» (плавнее в большом окне) или «Процессор» (мало памяти);
-- заменять ли список, когда открыт альбом или плейлист, плавная прокрутка, перетаскивание окна за любое пустое место (для окружений без заголовка окна, например Hyprland), собственные кнопки окна в приложении.
+## Made with AI
 
-Кнопка «Проверить обновления» вверху обновляет yt-dlp: если YouTube изменился и скачивание перестало работать, начните с неё.
+This program was made with a neural network. The code and the docs were written by several instances of Claude (Anthropic) under the owner's direction, and the owner tested it by hand.
 
-![Настройки](docs/img/ru-settings.png)
+## License
 
-## Ограничения
-
-- Основная работа и проверка шли на Linux. Сборки для Windows и macOS собираются автоматически и проходят тесты, но на настоящем Mac программу не запускали.
-- Всё держится на yt-dlp и на том, как устроен YouTube. Если он изменится, понадобится новая версия yt-dlp (кнопка «Проверить обновления»), а иногда и новая версия программы.
-- Подбор песни по клипу, клипа по песне и трека Spotify на YouTube Music делается поиском по названию и авторам, поэтому может ошибиться или ничего не найти.
-- Тексты с Genius берутся со страницы сайта, без официального API, и могут перестать находиться.
-- Скачивать можно только то, на что у вас есть права. Ответственность за скачанное лежит на вас.
-
-## Сборка из исходников
-
-1. Установите Rust ([rustup.rs](https://rustup.rs)). Проверено на 1.91.
-2. В папке репозитория: `cargo run --release`. Release-сборка идёт дольше обычной: включена оптимизация при компоновке.
-3. Проверки: `cargo fmt --check`, `cargo clippy --all-targets`, `cargo test`.
-
-## Спасибо
-
-| Что | Для чего | Лицензия |
-|---|---|---|
-| [yt-dlp](https://github.com/yt-dlp/yt-dlp) | звук и сведения о треках | Unlicense |
-| [FFmpeg](https://ffmpeg.org) (сборки [yt-dlp/FFmpeg-Builds](https://github.com/yt-dlp/FFmpeg-Builds)) | перекодирование, теги, обложка | GPL |
-| [Deno](https://deno.com) | скрипты, нужные YouTube | MIT |
-| [LRCLIB](https://lrclib.net) | тексты песен | бесплатный сервис |
-| [Genius](https://genius.com) | тексты песен | сайт, без официального API |
-| [iced](https://github.com/iced-rs/iced) | интерфейс | MIT |
-| [lofty](https://github.com/Serial-ATA/lofty-rs) | запись тегов и обложки | MIT или Apache-2.0 |
-| [image](https://github.com/image-rs/image), [ureq](https://github.com/algesten/ureq), [serde](https://serde.rs), [dirs](https://github.com/dirs-dev/dirs-rs), [sys-locale](https://github.com/1Password/sys-locale) | картинки, сеть, настройки, папки, язык системы | MIT или Apache-2.0 |
-| [zip](https://github.com/zip-rs/zip2) | распаковка инструментов | MIT |
-
-Сама программа распространяется по лицензии MIT, см. [LICENSE](LICENSE).
-
-## Сделано с помощью нейросети
-
-Эту программу написала нейросеть: код, сборку и документацию делали несколько экземпляров Claude (Anthropic) под руководством владельца репозитория. Владелец ставил задачи и проверял результат вручную. Автоматические проверки (форматирование, линтер, тесты) идут на каждую правку, но ошибки возможны, как в любой программе.
+MIT, see [LICENSE](LICENSE).
