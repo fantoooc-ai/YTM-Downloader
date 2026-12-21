@@ -24,6 +24,7 @@ T1–T8 done. fmt/clippy/test pass on Rust 1.91 (60 tests + 5 ignored live tests
 5. Try on real screens and tell what is wrong: R13 (cover window), R5/R7 with real YouTube Music links, U9 crop window, R2, R1/R4/R6, R3 (Hyprland), the tool label, the memory after "Delete all", the renderer switch, R10 (README).
 
 ## Open questions for the user
+- Native UI (user, 2026-12-21): start the rewrite in the branch `native-ui-test` (not in main), for Windows and Linux only, WITHOUT GTK, commit and push often. claude[1] asked which toolkit (Slint, FLTK or one UI per OS); until the answer nothing but `docs/NATIVE.md` is written there. Main keeps iced; agents on main do not touch the branch.
 - R14 (fast albums, was R11): waiting for the user's saved `browse` Payload and Response of an album page. R11 stays unstarted until they arrive. The user rejected the unpacked yt-dlp build (the auto-update must stay).
 - (resolved 2026-12-19) R5/R7 go by way A (search by title, artists and duration); both are done (claude[2] `ytmusic.rs`, claude[3] the button, the choice window R13). The saved `next` answers are not needed any more.
 - (resolved 2026-12-15) CI jobs died in seconds with no runner because the private repo ran out of free Actions minutes; the user made the repo public and CI is green on all three OSes. T6 plan: a `workflow_dispatch` release workflow building `cargo build --release` on the three OSes and uploading the binaries as artifacts.
