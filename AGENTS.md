@@ -19,7 +19,7 @@ git config user.email noreply@anthropic.com
 ```
 The sandbox ignores repo-level credential.helper, so pull/push need it on the command line: `git -c credential.helper="$H" push`.
 Env vars may not survive between shell calls: set GH_TOKEN and H again before pull/push.
-Never commit INFO or the token, never print it, never put it in a remote URL.
+Never commit INFO or the token, never print it, never put it in a remote URL. The repo is public: never commit what the user saved from his browser or terminal (HAR, cookies, `visitorData`, `next`/`browse` answers, his e-mail or paths); keep such files in `/tmp` and describe only their shape in the docs. History was rewritten on 2026-12-20 to remove his e-mail from 3 commits (all hashes changed, the tags too): clone fresh and never push an old clone.
 
 ## Commits
 - Author `claude <noreply@anthropic.com>`, message starts with your mark, before the type and title: `<claude[2]> feat: link parser`.

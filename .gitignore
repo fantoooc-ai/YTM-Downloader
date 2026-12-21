@@ -1,3 +1,10 @@
 /target
 INFO
 .env
+
+# things the user saves from his browser or terminal may hold cookies, tokens or his e-mail: never commit them
+*.har
+next*.json
+browse*.json
+r9c-result.txt
+frames.txt
