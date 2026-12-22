@@ -207,6 +207,42 @@ pub fn fetch_info(tools: &Tools, url: &str, kind: Kind, cancel: &CancelToken) ->
     parse_info(&json)
 }
 
+/// [`fetch_info`] for several single tracks in one process: starting yt-dlp (it
+/// unpacks itself and imports Python) costs more than most lookups. `on_track`
+/// gets the index in `tracks` as each one arrives; failed ones come at the end.
+pub fn fetch_tracks(
+    tools: &Tools,
+    tracks: &[&TrackInfo],
+    cancel: &CancelToken,
+    mut on_track: impl FnMut(usize, Result<TrackInfo>),
+) {
+    let mut cmd = command(tools);
+    cmd.args(["-j", "--no-playlist"]);
+    cmd.args(js_runtime_args(tools));
+    cmd.args(tracks.iter().map(|track| &track.url));
+    let mut done = vec![false; tracks.len()];
+    let result = run(cmd, cancel, |line| {
+        let Ok(Info::Track(full)) = parse_info(line) else {
+            return;
+        };
+        // A list may hold the same track twice.
+        if let Some(i) = (0..tracks.len()).find(|&i| !done[i] && tracks[i].id == full.id) {
+            done[i] = true;
+            on_track(i, Ok(full));
+        }
+    });
+    let failure = match result {
+        Ok(()) => "yt-dlp output has no track id or url".to_owned(),
+        Err(e) => e.to_string(),
+    };
+    for (i, track) in tracks.iter().enumerate().filter(|&(i, _)| !done[i]) {
+        // One line of the errors of the whole batch names this track.
+        let own = format!("] {}: ", track.id);
+        let message = failure.lines().find(|line| line.contains(&own));
+        on_track(i, Err(Error::Tool(message.unwrap_or(&failure).to_owned())));
+    }
+}
+
 /// Returns the path of the finished file: `<out_dir>/<id>.<ext>`. Needs ffmpeg
 /// and ffprobe (system or local) because audio is always extracted.
 pub fn download(
@@ -655,6 +691,51 @@ mod tests {
             parse_info(r#"{"title":"no id"}"#),
             Err(Error::Tool(_))
         ));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_batch_keeps_each_result_with_its_track() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let base = std::env::temp_dir().join(format!("ytm-batch-{}", std::process::id()));
+        std::fs::create_dir_all(base.join("yt-dlp")).unwrap();
+        let tools = Tools::new(base.clone());
+        // Answers out of order, fails one track and exits as yt-dlp does then.
+        let script = r#"#!/bin/sh
+echo '{"id":"ccc","title":"C","webpage_url":"u"}'
+echo '{"id":"aaa","title":"A","webpage_url":"u"}'
+echo 'ERROR: [youtube] bbb: Video unavailable' >&2
+echo 'ERROR: [youtube] zzz: Other' >&2
+exit 1
+"#;
+        std::fs::write(tools.yt_dlp(), script).unwrap();
+        std::fs::set_permissions(tools.yt_dlp(), std::fs::Permissions::from_mode(0o755)).unwrap();
+        let tracks: Vec<TrackInfo> = ["aaa", "bbb", "ccc"]
+            .map(|id| {
+                let json = format!(r#"{{"id":"{id}","url":"u"}}"#);
+                let Ok(Info::Track(track)) = parse_info(&json) else {
+                    panic!("expected a track");
+                };
+                track
+            })
+            .to_vec();
+        let mut got = Vec::new();
+        fetch_tracks(
+            &tools,
+            &tracks.iter().collect::<Vec<_>>(),
+            &CancelToken::default(),
+            |i, result| got.push((i, result.map(|t| t.title).map_err(|e| e.to_string()))),
+        );
+        assert_eq!(
+            got,
+            [
+                (2, Ok("C".to_owned())),
+                (0, Ok("A".to_owned())),
+                (1, Err("[youtube] bbb: Video unavailable".to_owned())),
+            ]
+        );
+        let _ = std::fs::remove_dir_all(base);
     }
 
     #[cfg(unix)]

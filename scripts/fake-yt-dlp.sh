@@ -5,6 +5,11 @@ case "$args" in
   *--version*) echo 2099.01.01; exit 0;;
   *" -U"*) echo "yt-dlp is up to date"; exit 0;;
 esac
+# `-j` takes several tracks at once: each is answered as `-J` would
+if [[ " $args " == *" -j "* ]]; then
+  for url in "$@"; do [[ "$url" == http* ]] && "$0" -J "$url"; done
+  exit 0
+fi
 last="${@: -1}"
 if [[ "$args" == *"-J"* ]]; then
   if [[ "$last" == *"music.youtube.com/search"* ]]; then

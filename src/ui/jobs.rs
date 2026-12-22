@@ -32,6 +32,8 @@ const THUMB_PICTURE: u32 = 96;
 const CROP_PICTURE: (u32, u32) = (880, 600);
 /// Tracks of a collection looked up at the same time.
 const LOADERS: usize = 3;
+/// Tracks given to one yt-dlp: Windows limits the length of a command line.
+const BATCH: usize = 100;
 /// Tool downloads write the same files, so only one job does that at a time.
 static TOOLS: Mutex<()> = Mutex::new(());
 
@@ -315,22 +317,24 @@ fn details(tools: &Tools, entry: Entry) -> Loaded {
         ..
     } = entry;
     let mut error = None;
-    if partial {
-        let result = match &mut spotify {
-            Some(source) => spotify::fetch_track(&source.id).map(|full| {
-                track = spotify_info(&full);
-                *source = full;
-            }),
-            None => ytdlp::fetch_info(tools, &track.url, Kind::Track, &CancelToken::default()).map(
-                |info| {
-                    if let Info::Track(full) = info {
-                        track = full;
-                    }
-                },
-            ),
-        };
+    if partial && let Some(source) = &mut spotify {
+        let result = spotify::fetch_track(&source.id).map(|full| {
+            track = spotify_info(&full);
+            *source = full;
+        });
         error = result.err().map(|e| e.to_string());
     }
+    finish(tools, track, spotify, lookup_song, error)
+}
+
+/// What follows the lookup of a track, however it was looked up.
+fn finish(
+    tools: &Tools,
+    mut track: TrackInfo,
+    spotify: Option<SpotifyTrack>,
+    lookup_song: bool,
+    error: Option<String>,
+) -> Loaded {
     if lookup_song && error.is_none() {
         track = with_song(tools, track, &CancelToken::default());
     }
@@ -347,14 +351,40 @@ fn details(tools: &Tools, entry: Entry) -> Loaded {
     }
 }
 
+/// The partial tracks of a YouTube list, all looked up by one yt-dlp.
+fn batch_details(tools: &Tools, batch: &[(u64, Entry)], sender: &Sender) {
+    let tracks: Vec<_> = batch.iter().map(|(_, entry)| &entry.track).collect();
+    ytdlp::fetch_tracks(tools, &tracks, &CancelToken::default(), |i, result| {
+        let (item, entry) = &batch[i];
+        let (track, error) = match result {
+            Ok(track) => (track, None),
+            Err(e) => (entry.track.clone(), Some(e.to_string())),
+        };
+        let loaded = finish(tools, track, None, entry.lookup_song, error);
+        send(sender, Message::Loaded(*item, Box::new(loaded)));
+    });
+}
+
 /// Loads what the UI shows about each track, a few at a time.
 pub fn load(base: PathBuf, entries: Vec<(u64, Entry)>) -> Task<Message> {
     spawn(move |sender| {
         let tools = Tools::new(base);
-        let queue = Mutex::new(VecDeque::from(entries));
+        let (listed, rest): (Vec<_>, Vec<_>) = entries
+            .into_iter()
+            .partition(|(_, entry)| entry.partial && entry.spotify.is_none());
+        // Dealt out in turn, so the top rows still come first.
+        let mut batches: [Vec<(u64, Entry)>; LOADERS] = Default::default();
+        for (i, entry) in listed.into_iter().enumerate() {
+            batches[i % LOADERS].push(entry);
+        }
+        let queue = Mutex::new(VecDeque::from(rest));
         thread::scope(|scope| {
-            for _ in 0..LOADERS {
-                scope.spawn(|| {
+            for batch in batches {
+                let (tools, queue, sender) = (&tools, &queue, &sender);
+                scope.spawn(move || {
+                    for chunk in batch.chunks(BATCH) {
+                        batch_details(tools, chunk, sender);
+                    }
                     loop {
                         let next = queue
                             .lock()
@@ -363,8 +393,8 @@ pub fn load(base: PathBuf, entries: Vec<(u64, Entry)>) -> Task<Message> {
                         let Some((item, entry)) = next else {
                             break;
                         };
-                        let loaded = details(&tools, entry);
-                        send(&sender, Message::Loaded(item, Box::new(loaded)));
+                        let loaded = details(tools, entry);
+                        send(sender, Message::Loaded(item, Box::new(loaded)));
                     }
                 });
             }
