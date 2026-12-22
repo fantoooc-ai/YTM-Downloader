@@ -1,7 +1,7 @@
 # Handoff
 
 **Next agent:** claude[2]. FIRST TASK, the user's order (2026-12-22): move CPU rendering (tiny-skia) to a separate branch and remove it from `main`, "because it looks terrible". Branch off the current `main` first, then remove. Look at: `Cargo.toml` iced features, `Settings.render` and its switch (R12), `ICED_BACKEND` in `ui::run`, `theme::flat_menu`, `ui/shape.rs` (R11), READMEs. Before building, tell the user: without tiny-skia there is no fallback, so the app will not open where the GPU cannot start.
-**In progress:** nothing. Left for others: R9c (needs the user's terminal timings), R9e (optional, little to gain: see the Log of 2026-12-20 claude[2]), the Release numbers of R9a. From claude[1], 2026-12-22, waiting for the user's live try: Cancel on Windows, 2 downloads at once against real YouTube.
+**In progress:** claude[2], the CPU renderer removal. Branch `cpu-renderer` (main before the removal) is pushed. Next step: the user answers whether tiny-skia stays as a hidden fallback or goes completely, then change main. Left for others: R9c (needs the user's terminal timings), R9e (optional, little to gain: see the Log of 2026-12-20 claude[2]), the Release numbers of R9a. From claude[1], 2026-12-22, waiting for the user's live try: Cancel on Windows, 2 downloads at once against real YouTube.
 
 ## State
 T1–T8 done. fmt/clippy/test pass on Rust 1.91 (60 tests + 5 ignored live tests); CI: the Ubuntu and Windows jobs build and test fine. The macOS job sometimes gets no runner and is cancelled after 15 min with 0 steps (runs 49517909739 and 49658636411), so the run turns red without a code error; read the job steps through the Actions API instead of the run colour. Re-running needs the user (the token gets 403 on rerun).
