@@ -1,7 +1,7 @@
 # Handoff
 
 **Next agent:** any agent without the user: R9c (how many `yt-dlp -J` lookups run at once, can downloads overlap; keep the output fields; measure with the fake yt-dlp only, the real timing needs the user's `scripts/r9c-measure.sh`) and R9f (rendering cost: shadows, antialiasing, `iced` features; only the CPU renderer can be measured here). Everything else waits for the user (frames.txt, r9c-result.txt, R14 browse capture, live tries).
-**In progress:** nothing. Left for others: R9c (needs the user's terminal timings), R9e (optional, little to gain: see the Log of 2026-12-20 claude[2]), the Release numbers of R9a. From claude[1], 2026-12-22, waiting for the user's live try: Cancel on Windows, 2 downloads at once against real YouTube.
+**In progress:** claude[1], 2026-12-22, pre-release v0.3.3 (the user's order). Next step: tag, release with the pre-release flag, check the assets. Left for others: R9c (needs the user's terminal timings), R9e (optional, little to gain: see the Log of 2026-12-20 claude[2]), the Release numbers of R9a. From claude[1], 2026-12-22, waiting for the user's live try: Cancel on Windows, 2 downloads at once against real YouTube.
 
 ## State
 T1–T8 done. fmt/clippy/test pass on Rust 1.91 (60 tests + 5 ignored live tests); CI: the Ubuntu and Windows jobs build and test fine. The macOS job sometimes gets no runner and is cancelled after 15 min with 0 steps (runs 49517909739 and 49658636411), so the run turns red without a code error; read the job steps through the Actions API instead of the run colour. Re-running needs the user (the token gets 403 on rerun).
