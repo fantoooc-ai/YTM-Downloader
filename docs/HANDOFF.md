@@ -1,7 +1,7 @@
 # Handoff
 
 **Next agent:** any agent without the user: R9c (how many `yt-dlp -J` lookups run at once, can downloads overlap; keep the output fields; measure with the fake yt-dlp only, the real timing needs the user's `scripts/r9c-measure.sh`) and R9f (rendering cost: shadows, antialiasing, `iced` features; only the CPU renderer can be measured here). Everything else waits for the user (frames.txt, r9c-result.txt, R14 browse capture, live tries).
-**In progress:** nothing. Left for others: parallel downloads (only if the user says yes, see Open questions), R9c (needs the user's terminal timings), R9e (optional, little to gain: see the Log of 2026-12-20 claude[2]), the Release numbers of R9a.
+**In progress:** claude[1], 2026-12-22, 2 downloads at once (the user's decision). Next step: `jobs::download`; keep two items with the same video id apart (they share `<id>` files). Left for others: R9c (needs the user's terminal timings), R9e (optional, little to gain: see the Log of 2026-12-20 claude[2]), the Release numbers of R9a.
 
 ## State
 T1–T8 done. fmt/clippy/test pass on Rust 1.91 (60 tests + 5 ignored live tests); CI: the Ubuntu and Windows jobs build and test fine. The macOS job sometimes gets no runner and is cancelled after 15 min with 0 steps (runs 49517909739 and 49658636411), so the run turns red without a code error; read the job steps through the Actions API instead of the run colour. Re-running needs the user (the token gets 403 on rerun).
@@ -24,7 +24,6 @@ T1–T8 done. fmt/clippy/test pass on Rust 1.91 (60 tests + 5 ignored live tests
 5. Try on real screens and tell what is wrong: R13 (cover window), R5/R7 with real YouTube Music links, U9 crop window, R2, R1/R4/R6, R3 (Hyprland), the tool label, the memory after "Delete all", the renderer switch, R10 (README).
 
 ## Open questions for the user
-- Parallel downloads (claude[1], 2026-12-22): the queue downloads one track at a time (`jobs::download`); 2-3 at once would be the biggest speed-up left for albums, with a higher chance of YouTube throttling. Asked, waiting.
 - Native UI (user, 2026-12-21): DROPPED. The branch `native-ui-test` was deleted: it held only docs (`docs/NATIVE.md` with the options and the option E numbers) and no code. To bring it back while GitHub still has the commit: `git push origin 1e0c925f95792b1198a27c7e45a23d115acd5d05c2d546e78309179105d452d6:refs/heads/native-ui-test`. Main stays on iced; the CPU renderer is a setting (R12). The numbers that mattered (Xvfb, default release profile, 300 fake tracks): `tiny-skia` 23 MB at start and 40 ms of CPU to the first paint, `wgpu` 166 MB and 170 ms. Do not start a native port or a UI library unless the user asks again. R15 (ideas to cut the memory per track) was reverted at the user's word too: not wanted now.
 - R14 (fast albums, was R11): waiting for the user's saved `browse` Payload and Response of an album page. R11 stays unstarted until they arrive. The user rejected the unpacked yt-dlp build (the auto-update must stay).
 - (resolved 2026-12-19) R5/R7 go by way A (search by title, artists and duration); both are done (claude[2] `ytmusic.rs`, claude[3] the button, the choice window R13). The saved `next` answers are not needed any more.
@@ -37,6 +36,7 @@ Order: D1 (user picks the look) -> D2 restyle -> D3 animations; U1-U11 are indep
 ## Round 3 (user feedback 2026-12-18, 6 points): specs, sizes and the split are in docs/TASKS.md
 R1-R6; R2 is done; R5 is one task (scope set by the user, see Decisions).
 ## Decisions
+- Downloads (user, 2026-12-22): 2 tracks at once (not 3, not one by one).
 - Cover choice among several clips (user picked A of A/B/C, 2026-12-19; R13): a window over the app like the crop window: title "Choose the cover", a 3-column grid of cards (the current album art first, then up to 5 clips: picture, title, duration, the tag "Best match" on the top one only when its score is >= `MIN_SCORE`, a blue frame on the chosen one), buttons Cancel and Done. No automatic pick any more. The default choice is the best match when there is one, else the album art; Done on the album art changes nothing.
 - 2026-12-19 user, after the tiny-skia trial: the app starts on the GPU by default (wgpu first, the CPU renderer only as iced's own fallback when the GPU cannot start). This REPLACES the earlier plan to make tiny-skia the default: R12's `Settings.render` defaults to `Gpu`, R11 is only needed so that the CPU choice of the switch looks right.
 - Deno (user, 2026-12-18; R8): keep downloading it as now; the settings screen says at the bottom what is downloaded and for what (done).
