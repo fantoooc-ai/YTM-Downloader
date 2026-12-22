@@ -22,10 +22,6 @@ const SKIP: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 
 
 const CLIP: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M10 9.5l5 2.5-5 2.5z"/></svg>"#;
 
-const CHIP: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></svg>"#;
-
-const MONITOR: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8 20h8M12 16.5V20"/></svg>"#;
-
 pub fn settings() -> Handle {
     Handle::from_memory(SETTINGS)
 }
@@ -64,12 +60,4 @@ pub fn skip() -> Handle {
 
 pub fn clip() -> Handle {
     Handle::from_memory(CLIP)
-}
-
-pub fn chip() -> Handle {
-    Handle::from_memory(CHIP)
-}
-
-pub fn monitor() -> Handle {
-    Handle::from_memory(MONITOR)
 }
