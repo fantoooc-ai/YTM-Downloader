@@ -1,6 +1,6 @@
 //! The engine is blocking: it runs on plain threads and reports with messages.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
@@ -34,6 +34,8 @@ const CROP_PICTURE: (u32, u32) = (880, 600);
 const LOADERS: usize = 3;
 /// Tracks given to one yt-dlp: Windows limits the length of a command line.
 const BATCH: usize = 100;
+/// Tracks downloaded at the same time, as the user chose.
+const DOWNLOADS: usize = 2;
 /// Tool downloads write the same files, so only one job does that at a time.
 static TOOLS: Mutex<()> = Mutex::new(());
 
@@ -570,8 +572,18 @@ fn merge(track: &mut TrackInfo, found: &TrackInfo) {
     track.thumbnail = track.thumbnail.take().or_else(|| found.thumbnail.clone());
 }
 
+/// What the downloads running side by side take turns at.
+#[derive(Default)]
+struct Turns {
+    /// The search for a Spotify track starts six yt-dlp of its own.
+    search: Mutex<()>,
+    /// By video id: two downloads of one video would write the same files.
+    videos: Mutex<HashMap<String, Arc<Mutex<()>>>>,
+}
+
 fn download_one(
     tools: &Tools,
+    turns: &Turns,
     mut request: Download,
     out_dir: &Path,
     cancel: &CancelToken,
@@ -581,12 +593,28 @@ fn download_one(
     let report = |stage| send(sender, Message::Stage(item, stage));
     if let Some(source) = &request.unmatched {
         report(Stage::Searching);
-        let candidates = matching::find(tools, source, cancel)?;
+        let candidates = {
+            let _turn = turns.search.lock().unwrap_or_else(PoisonError::into_inner);
+            matching::find(tools, source, cancel)?
+        };
         let best = candidates
             .first()
             .ok_or_else(|| Error::Tool("not found on YouTube Music".to_owned()))?;
         merge(&mut request.track, &best.track);
         send(sender, Message::Matched(item, Ok(candidates)));
+    }
+
+    let video = turns
+        .videos
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .entry(request.track.id.clone())
+        .or_default()
+        .clone();
+    // Held until the file has its final name.
+    let _turn = video.lock().unwrap_or_else(PoisonError::into_inner);
+    if cancel.is_cancelled() {
+        return Err(Error::Cancelled);
     }
 
     let mut last = None;
@@ -618,7 +646,7 @@ fn download_one(
     tags::rename(&path, &request.track)
 }
 
-/// Downloads one track after another until done or cancelled.
+/// Downloads the tracks, `DOWNLOADS` at a time, until done or cancelled.
 pub fn download(
     base: PathBuf,
     queue: Vec<Download>,
@@ -628,20 +656,33 @@ pub fn download(
     spawn(move |sender| {
         let tools = Tools::new(base);
         let setup = ensure_tools(&tools, true, &sender).map_err(|e| e.to_string());
-        for request in queue {
-            if cancel.is_cancelled() {
-                break;
+        let turns = Turns::default();
+        let queue = Mutex::new(VecDeque::from(queue));
+        thread::scope(|scope| {
+            for _ in 0..DOWNLOADS {
+                scope.spawn(|| {
+                    while !cancel.is_cancelled() {
+                        let next = queue
+                            .lock()
+                            .unwrap_or_else(PoisonError::into_inner)
+                            .pop_front();
+                        let Some(request) = next else {
+                            break;
+                        };
+                        let item = request.item;
+                        let result = setup.clone().and_then(|()| {
+                            match download_one(&tools, &turns, request, &out_dir, &cancel, &sender)
+                            {
+                                Ok(path) => Ok(Some(path)),
+                                Err(Error::Cancelled) => Ok(None),
+                                Err(e) => Err(e.to_string()),
+                            }
+                        });
+                        send(&sender, Message::Finished(item, result));
+                    }
+                });
             }
-            let item = request.item;
-            let result = setup.clone().and_then(|()| {
-                match download_one(&tools, request, &out_dir, &cancel, &sender) {
-                    Ok(path) => Ok(Some(path)),
-                    Err(Error::Cancelled) => Ok(None),
-                    Err(e) => Err(e.to_string()),
-                }
-            });
-            send(&sender, Message::Finished(item, result));
-        }
+        });
         send(&sender, Message::QueueDone);
     })
 }
