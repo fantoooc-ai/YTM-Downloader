@@ -2,7 +2,7 @@ use std::ffi::OsString;
 use std::fmt;
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
@@ -371,6 +371,7 @@ fn run(mut cmd: Command, cancel: &CancelToken, mut on_line: impl FnMut(&str)) ->
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     hide_window(&mut cmd);
+    own_group(&mut cmd);
     let mut child = cmd.spawn()?;
     let stdout = child.stdout.take().ok_or_else(piped_missing)?;
     let stderr = child.stderr.take().ok_or_else(piped_missing)?;
@@ -395,8 +396,7 @@ fn run(mut cmd: Command, cancel: &CancelToken, mut on_line: impl FnMut(&str)) ->
 
     loop {
         if cancel.is_cancelled() {
-            let _ = child.kill();
-            let _ = child.wait();
+            stop(&mut child);
             return Err(Error::Cancelled);
         }
         match rx.recv_timeout(Duration::from_millis(100)) {
@@ -428,6 +428,51 @@ fn hide_window(cmd: &mut Command) {
 
 #[cfg(not(windows))]
 fn hide_window(_cmd: &mut Command) {}
+
+#[cfg(unix)]
+fn own_group(cmd: &mut Command) {
+    use std::os::unix::process::CommandExt;
+    cmd.process_group(0);
+}
+
+#[cfg(not(unix))]
+fn own_group(_cmd: &mut Command) {}
+
+/// The standalone yt-dlp runs the real program as its child, which runs ffmpeg:
+/// killing the first process alone leaves the download going. SIGTERM, not
+/// SIGKILL, lets it remove the files it unpacked into the temp folder.
+#[cfg(unix)]
+fn stop(child: &mut Child) {
+    unsafe extern "C" {
+        fn kill(pid: i32, signal: i32) -> i32;
+    }
+    const SIGKILL: i32 = 9;
+    const SIGTERM: i32 = 15;
+    let group = -(child.id() as i32);
+    // SAFETY: a plain system call that takes no pointers.
+    unsafe { kill(group, SIGTERM) };
+    for _ in 0..20 {
+        if matches!(child.try_wait(), Ok(Some(_))) {
+            return;
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+    // SAFETY: as above.
+    unsafe { kill(group, SIGKILL) };
+    let _ = child.wait();
+}
+
+/// As on Unix, the whole tree has to go; `/T` finds it through the parent, so
+/// that one must still be alive.
+#[cfg(windows)]
+fn stop(child: &mut Child) {
+    let mut tree = Command::new("taskkill");
+    tree.args(["/T", "/F", "/PID", &child.id().to_string()]);
+    hide_window(&mut tree);
+    let _ = tree.output();
+    let _ = child.kill();
+    let _ = child.wait();
+}
 
 #[cfg(test)]
 mod tests {
@@ -637,5 +682,30 @@ mod tests {
         let started = std::time::Instant::now();
         assert!(matches!(run(cmd, &cancel, |_| {}), Err(Error::Cancelled)));
         assert!(started.elapsed() < Duration::from_secs(5));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn cancel_stops_the_children_too() {
+        let file = std::env::temp_dir().join(format!("ytm-cancel-{}", std::process::id()));
+        let cancel = CancelToken::default();
+        let trigger = cancel.clone();
+        thread::spawn(move || {
+            thread::sleep(Duration::from_millis(300));
+            trigger.cancel();
+        });
+        let mut cmd = Command::new("sh");
+        cmd.args([
+            "-c",
+            "(while true; do echo x >> \"$0\"; sleep 0.05; done) & wait",
+        ]);
+        cmd.arg(&file);
+        assert!(matches!(run(cmd, &cancel, |_| {}), Err(Error::Cancelled)));
+        let size = || std::fs::metadata(&file).map_or(0, |meta| meta.len());
+        thread::sleep(Duration::from_millis(200));
+        let before = size();
+        thread::sleep(Duration::from_millis(300));
+        assert_eq!(size(), before);
+        let _ = std::fs::remove_file(&file);
     }
 }
