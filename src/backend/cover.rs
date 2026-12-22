@@ -1,5 +1,6 @@
 use std::fmt::Display;
 use std::io::Cursor;
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use image::codecs::jpeg::JpegEncoder;
@@ -10,6 +11,13 @@ use super::error::{Error, Result};
 
 const TIMEOUT: Duration = Duration::from_secs(20);
 const JPEG_QUALITY: u8 = 92;
+/// One for all pictures: a list of tracks reuses its connections.
+static AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
+    ureq::Agent::config_builder()
+        .timeout_global(Some(TIMEOUT))
+        .build()
+        .into()
+});
 
 /// An image ready to be embedded into an audio file.
 #[derive(Debug, Clone, PartialEq)]
@@ -42,11 +50,7 @@ pub fn fetch(url: &str) -> Result<Vec<u8>> {
 
 /// `None` when the server has no such image.
 fn get(url: &str) -> Result<Option<Vec<u8>>> {
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(TIMEOUT))
-        .build()
-        .into();
-    match agent.get(url).call() {
+    match AGENT.get(url).call() {
         Ok(mut response) => Ok(Some(response.body_mut().read_to_vec()?)),
         Err(ureq::Error::StatusCode(404)) => Ok(None),
         Err(e) => Err(e.into()),

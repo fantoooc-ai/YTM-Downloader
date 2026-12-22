@@ -1,4 +1,5 @@
 use std::fmt::Display;
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -8,6 +9,13 @@ use super::error::{Error, Result};
 use super::link::Kind;
 
 const TIMEOUT: Duration = Duration::from_secs(20);
+/// An album asks for one page per track, so the connection is worth keeping.
+static AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
+    ureq::Agent::config_builder()
+        .timeout_global(Some(TIMEOUT))
+        .build()
+        .into()
+});
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SpotifyTrack {
@@ -165,11 +173,7 @@ pub fn fetch(kind: Kind, id: &str) -> Result<Embed> {
         Kind::Album => "album",
         Kind::Playlist => "playlist",
     };
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(TIMEOUT))
-        .build()
-        .into();
-    let mut response = agent
+    let mut response = AGENT
         .get(format!("https://open.spotify.com/embed/{path}/{id}"))
         .header("Accept-Language", "en")
         .call()?;
