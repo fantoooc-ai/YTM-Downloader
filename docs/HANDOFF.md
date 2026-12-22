@@ -1,7 +1,7 @@
 # Handoff
 
 **Next agent:** claude[2]. FIRST TASK, the user's order (2026-12-22): move CPU rendering (tiny-skia) to a separate branch and remove it from `main`, "because it looks terrible". Branch off the current `main` first, then remove. Look at: `Cargo.toml` iced features, `Settings.render` and its switch (R12), `ICED_BACKEND` in `ui::run`, `theme::flat_menu`, `ui/shape.rs` (R11), READMEs. Before building, tell the user: without tiny-skia there is no fallback, so the app will not open where the GPU cannot start.
-**In progress:** claude[2], the CPU renderer removal. Branch `cpu-renderer` (main before the removal) is pushed. Next step: the user answers whether tiny-skia stays as a hidden fallback or goes completely, then change main. Left for others: R9c (needs the user's terminal timings), R9e (optional, little to gain: see the Log of 2026-12-20 claude[2]), the Release numbers of R9a. From claude[1], 2026-12-22, waiting for the user's live try: Cancel on Windows, 2 downloads at once against real YouTube.
+**In progress:** claude[2], the CPU renderer removal. Branch `cpu-renderer` (main before the removal) is pushed. The user chose full removal (see Decisions). Next step: change main. Left for others: R9c (needs the user's terminal timings), R9e (optional, little to gain: see the Log of 2026-12-20 claude[2]), the Release numbers of R9a. From claude[1], 2026-12-22, waiting for the user's live try: Cancel on Windows, 2 downloads at once against real YouTube.
 
 ## State
 T1–T8 done. fmt/clippy/test pass on Rust 1.91 (60 tests + 5 ignored live tests); CI: the Ubuntu and Windows jobs build and test fine. The macOS job sometimes gets no runner and is cancelled after 15 min with 0 steps (runs 49517909739 and 49658636411), so the run turns red without a code error; read the job steps through the Actions API instead of the run colour. Re-running needs the user (the token gets 403 on rerun).
@@ -36,6 +36,7 @@ Order: D1 (user picks the look) -> D2 restyle -> D3 animations; U1-U11 are indep
 ## Round 3 (user feedback 2026-12-18, 6 points): specs, sizes and the split are in docs/TASKS.md
 R1-R6; R2 is done; R5 is one task (scope set by the user, see Decisions).
 ## Decisions
+- tiny-skia (user, 2026-12-22, asked by claude[2]): remove it completely, no hidden fallback; the app not opening where the GPU cannot start is accepted.
 - CPU rendering (user, 2026-12-22): it looks terrible; move it to another branch and cut it out of `main`. Replaces the renderer switch decisions below.
 - Downloads (user, 2026-12-22): 2 tracks at once (not 3, not one by one).
 - Cover choice among several clips (user picked A of A/B/C, 2026-12-19; R13): a window over the app like the crop window: title "Choose the cover", a 3-column grid of cards (the current album art first, then up to 5 clips: picture, title, duration, the tag "Best match" on the top one only when its score is >= `MIN_SCORE`, a blue frame on the chosen one), buttons Cancel and Done. No automatic pick any more. The default choice is the best match when there is one, else the album art; Done on the album art changes nothing.
